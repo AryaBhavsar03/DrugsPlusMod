@@ -30,7 +30,13 @@ namespace DrugsPlus
         // Refinery and Pill Press
         public static MelonPreferences_Entry<int> RefineryGumPerBatch;
         public static MelonPreferences_Entry<int> RefineryPowderPerBatch;
+        public static MelonPreferences_Entry<int> RefineryCookMinutes;
         public static MelonPreferences_Entry<int> PillsPerPowder;
+
+        // Station prices (Oscar's Store)
+        public static MelonPreferences_Entry<float> CuringTablePrice;
+        public static MelonPreferences_Entry<float> RefineryPrice;
+        public static MelonPreferences_Entry<float> PillPressPrice;
 
         // Customers: opioid affinity given to customers that have none (deterministic per customer).
         public static MelonPreferences_Entry<float> SuburbanAffinityMin;
@@ -57,7 +63,12 @@ namespace DrugsPlus
 
             RefineryGumPerBatch = _category.CreateEntry("RefineryGumPerBatch", 4, "Raw Opium Gum per Refinery batch (plus 1 acid, 1 gasoline)");
             RefineryPowderPerBatch = _category.CreateEntry("RefineryPowderPerBatch", 4, "Base Powder produced per Refinery batch");
+            RefineryCookMinutes = _category.CreateEntry("RefineryCookMinutes", 120, "Refinery cook time after the temperature minigame (in-game minutes)");
             PillsPerPowder = _category.CreateEntry("PillsPerPowder", 4, "Percocet pills per Base Powder (plus 1 paracetamol)");
+
+            CuringTablePrice = _category.CreateEntry("CuringTablePrice", 3500f, "Curing & Scraping Table price ($)");
+            RefineryPrice = _category.CreateEntry("RefineryPrice", 5000f, "Refinery price ($)");
+            PillPressPrice = _category.CreateEntry("PillPressPrice", 2500f, "Pill Press price ($)");
 
             SuburbanAffinityMin = _category.CreateEntry("SuburbanAffinityMin", 0.2f, "Lowest opioid affinity for Suburbia/Uptown customers");
             SuburbanAffinityMax = _category.CreateEntry("SuburbanAffinityMax", 0.9f, "Highest opioid affinity for Suburbia/Uptown customers");

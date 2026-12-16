@@ -55,6 +55,7 @@ namespace DrugsPlus.Dev
             CheckRegistrations(ctx);
             CheckCustomerAffinities(ctx);
             PlantTests.CheckDefinitions(ctx);
+            StationTests.CheckDefinitions(ctx);
 
             // Percocet: discovery + listing; the Product Manager section must exist (no CreateEntry exception)
             Percocet.Definition.Discover(listForSale: true);
@@ -77,6 +78,9 @@ namespace DrugsPlus.Dev
             var pot = new Il2CppScheduleOne.ObjectScripts.Pot[1];
             yield return PlantTests.PlantHalfGrown(ctx, pot);
 
+            // Phase 3: place the stations, run the chain, leave a batch curing for stage 2.
+            yield return StationTests.Run(ctx);
+
             if (ctx.AllowSave)
             {
                 yield return ctx.SaveGame();
@@ -95,6 +99,7 @@ namespace DrugsPlus.Dev
                 ctx.Check($"reload.{id}", amount >= quantity, $"have {amount}");
             }
             PlantTests.CheckReloaded(ctx);
+            StationTests.CheckReloaded(ctx);
             ctx.Check("reload.percocet.discovered", IsDiscovered());
             ctx.Check("reload.percocet.listed", IsListed());
             CheckCustomerAffinities(ctx);

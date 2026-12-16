@@ -68,6 +68,18 @@ namespace DrugsPlus.Content
             MelonLogger.Msg($"Registered {Definition.ID} (placeholder visuals from '{template.ID}').");
         }
 
+        /// <summary>First Percocet ever pressed: discover it and list it for sale, like the game does for new drugs.</summary>
+        public static void EnsureDiscovered()
+        {
+            var discovered = Il2CppScheduleOne.Product.ProductManager.DiscoveredProducts;
+            foreach (var product in discovered)
+            {
+                if (product != null && product.ID == Ids.Percocet)
+                    return;
+            }
+            Definition?.Discover(listForSale: true);
+        }
+
         private static ProductDefinition FindTemplate()
         {
             foreach (var id in TemplateIds)

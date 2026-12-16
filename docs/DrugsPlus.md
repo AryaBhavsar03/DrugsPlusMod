@@ -18,8 +18,8 @@ The lancing tool and flat scraper are part of the table; they are not separate i
 | 0. S1API, project, feasibility spikes | **Done** (all checks pass in-game) |
 | 1. Items + Percocet product | **Done**: placeholder visuals; save/reload verified in-game |
 | 2. Poppy plant | **Done**: plants, grows, saves/reloads and harvests in real pots; placeholder visuals |
-| 3. Stations + minigames | next |
-| 4. Walter Greene (supplier) | |
+| 3. Stations + minigames | **Done**: placement, screens, minigames and the full chain verified in-game; placeholder models; needs a hands-on playtest |
+| 4. Walter Greene (supplier) | next |
 | 5. Models + icons | separate session (`docs/DrugsPlus-models.md`) |
 | 6. Polish + release | |
 
@@ -54,6 +54,32 @@ Products and product kinds must be namespaced (`drugsplus:`), which is an S1API 
 - The clone uses its own growth time and yield (from config), the harvest label "pods" and its own visuals. A Harmony postfix on `CocaPlant.GetHarvestedProduct` makes the harvest **Fresh Green Pods** at the plant's quality.
 - Visuals use the `DP_PoppyPlant_Stage1..4` models from `drugsplus.bundle` when they exist. Until then they are tinted coca meshes with simple pods and flowers.
 - **Manual check:** harvest a mature poppy with trimmers yourself. The trimmer task can't be driven from code, so the automated test checks the harvest result instead.
+
+## How the stations work
+
+- **Buildables:** each station is a native buildable made with S1API's `FurnitureCreator` (`Stations/StationDefinitions.cs`), so placement, footprint, saving and multiplayer replication are the game's.
+  - **Footprints:** table 4x2, Refinery 3x2, Press 2x2 (0.5 m cells).
+  - **Where to buy:** Oscar's Store, locked until Suburbia's rank (Block Boss I).
+- **Behaviour:** `Stations/StationManager.cs` attaches to every placed or loaded station through `BuildEvents.OnBuildableItemInitialized`:
+  - the native "Use …" prompt, which also shows the status, e.g. "curing (2h 10m)"
+  - a station view: the camera moves to `Anchor_Camera`, the cursor is freed, and movement and the hotbar are disabled (Esc or right-click leaves)
+  - the station screen (`StationScreen.cs`) and its minigames (`Minigames.cs`)
+- **Inventory:** stations take inputs straight from the hotbar and give outputs back. Output that doesn't fit waits on the station ("Collect"). Quality is the count-weighted average of the inputs and carries through to the pills.
+- **Saving:** state (stage, count, quality, finish time) is saved per station GUID through an S1API `Saveable` (`StationSave.cs`). Timers use absolute in-game minutes, so they survive sleeping and time skips.
+- **Pickup:** a station with contents can't be picked up.
+
+| Station | Flow |
+|---|---|
+| Curing & Scraping Table | **Load pods.** It takes the most advanced pods you carry: cured, then scored, then fresh. **Lance** (drag a cut down each pod), then **cure** for 4–6 h, then **scrape** (drag along the gum line; precision gives ×1 to ×1.5 gum). "Take pods back" returns them as the item for their current stage. |
+| Refinery | Needs 4 gum + 1 acid + 1 gasoline. The **temperature** minigame comes first, then the inputs are taken and it cooks for 120 min, then **Collect**. A steady temperature gives the full batch; a poor run gives half. |
+| Pill Press | **Pull the lever** all the way down. Each pull uses 1 Base Powder + 1 Paracetamol and makes 4 Percocet. The first press discovers Percocet and lists it for sale. |
+
+**Hands-on checklist** (the automated test drives the logic and screens, not the mouse):
+1. Buy each station at Oscar's Store, or use `give dp_curing_table 1`, `give dp_refinery 1`, `give dp_pill_press 1`. Place them.
+2. Look at each one, check the "Use …" prompt appears, and press E.
+3. Play every minigame with the mouse.
+4. Check that Esc and right-click leave cleanly, without the pause menu opening.
+5. Try to pick up a station that still has contents.
 
 ## Starting balance (tunable; Phase 1 moves these into MelonPreferences)
 

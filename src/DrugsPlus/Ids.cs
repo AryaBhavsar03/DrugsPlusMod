@@ -1,4 +1,4 @@
-namespace DrugsPlus
+﻿namespace DrugsPlus
 {
     /// <summary>
     /// Stable IDs. Never change a published ID: saves store items by these strings.
@@ -39,8 +39,5 @@ namespace DrugsPlus
             public const string CocaineBase = "cocainebase";
             public const string StationShop = "Oscar's Store";
         }
-
-        // Phase 0 spike only (placement test). Removed once the real stations exist.
-        public const string TestBench = "dp_test_bench";
     }
 }
