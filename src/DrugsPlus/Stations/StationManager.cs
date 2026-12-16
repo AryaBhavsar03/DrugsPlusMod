@@ -5,19 +5,20 @@ using HarmonyLib;
 using Il2CppScheduleOne.EntityFramework;
 using Il2CppScheduleOne.Interaction;
 using Il2CppScheduleOne.PlayerScripts;
+using Il2CppScheduleOne.UI;
 using MelonLoader;
 using S1API.Building;
 using S1API.Interaction;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using Object = UnityEngine.Object;
 
 namespace DrugsPlus.Stations
 {
     /// <summary>
-    /// Gives placed stations their behaviour: an interaction prompt, a station view (camera on Anchor_Camera,
-    /// free cursor, no movement) with the StationScreen, and the minigames. Station contents live in
-    /// DrugsPlusStationSave, keyed by the station's GUID, so they survive saving and reloading.
+    /// Gives placed stations their behaviour, the way the game's own stations work: an interaction prompt; using it
+    /// moves the camera to the station (Anchor_Camera), frees the cursor and opens the station's game-style screen with
+    /// the hotbar, and the station's controller runs the in-world interactions. Esc leaves.
+    /// Station contents live in DrugsPlusStationSave, keyed by the station's GUID, and show on the station's bench.
     /// </summary>
     internal static class StationManager
     {
@@ -30,20 +31,18 @@ namespace DrugsPlus.Stations
             public GameObject Root;
             public Transform CameraAnchor;
             public InteractionPrompt Prompt;
+            public string Shown; // the contents last drawn on the bench
             public StationState State => DrugsPlusStationSave.Get(Guid, Kind);
         }
 
         private static readonly Dictionary<string, Runtime> Runtimes = new();
         private static Runtime _active;
-        private static StationScreen _screen;
-        private static IMinigame _minigame;
-        private static Action<float> _onMinigameDone;
-        private static string _message = "";
+        private static IStationController _controller;
         private static float _promptTimer;
 
         public static IReadOnlyDictionary<string, Runtime> Placed => Runtimes;
         public static Runtime Active => _active;
-        public static IMinigame ActiveMinigame => _minigame;
+        public static IStationController Controller => _controller;
 
         public static void Initialize()
         {
@@ -92,7 +91,39 @@ namespace DrugsPlus.Stations
             }
 
             Runtimes[guid] = runtime;
+            RefreshVisuals(runtime); // whatever was left on the bench
             return runtime;
+        }
+
+        private static IStationController CreateController(StationKind kind) => kind switch
+        {
+            StationKind.CuringTable => new CuttingTableController(),
+            StationKind.Refinery => new RefineryController(),
+            _ => new PillPressController(),
+        };
+
+        private static string Contents(Runtime runtime)
+        {
+            var s = runtime.State;
+            return $"{s.Stage}|{s.Progress}|" + string.Join(";", (s.Slots ?? new List<SlotState>()).Select(x => x == null ? "" : $"{x.Id}:{x.Quantity}"));
+        }
+
+        private static void RefreshVisuals(Runtime runtime)
+        {
+            runtime.Shown = Contents(runtime);
+            try
+            {
+                switch (runtime.Kind)
+                {
+                    case StationKind.CuringTable: CuttingTableVisuals.Refresh(runtime, false); break;
+                    case StationKind.Refinery: RefineryVisuals.Refresh(runtime, false); break;
+                    default: PillPressVisuals.Refresh(runtime, false); break;
+                }
+            }
+            catch (Exception e)
+            {
+                MelonLogger.Warning($"Could not show the {StationDefinitions.NameOf(runtime.Kind)}'s contents: {e.Message}");
+            }
         }
 
         // ---------------------------------------------------------------- per frame
@@ -116,44 +147,26 @@ namespace DrugsPlus.Stations
                 _promptTimer = 0.5f;
                 foreach (var runtime in Runtimes.Values)
                 {
-                    TickState(runtime);
+                    if (runtime != _active)
+                    {
+                        TickState(runtime);
+                        // Saved contents arrive after the station spawns when a save loads: redraw when they change.
+                        if (Contents(runtime) != runtime.Shown)
+                            RefreshVisuals(runtime);
+                    }
                     runtime.Prompt?.SetMessage(PromptText(runtime));
                 }
             }
 
-            if (_active != null)
-                UpdateActive();
-        }
-
-        private static void UpdateActive()
-        {
-            var mouse = Mouse.current;
+            if (_active == null)
+                return;
             var keyboard = Keyboard.current;
-            var cancel = (keyboard != null && keyboard.escapeKey.wasPressedThisFrame) || (mouse != null && mouse.rightButton.wasPressedThisFrame);
-
-            if (_minigame != null)
-            {
-                if (cancel)
-                {
-                    CancelMinigame();
-                    return;
-                }
-
-                if (mouse != null)
-                {
-                    RectTransformUtility.ScreenPointToLocalPointInRectangle(_screen.GameArea, mouse.position.ReadValue(), null, out var local);
-                    var left = mouse.leftButton;
-                    if (_minigame.Tick(local, left.isPressed, left.wasPressedThisFrame, left.wasReleasedThisFrame, Time.unscaledDeltaTime))
-                        FinishMinigame();
-                }
-            }
-            else if (cancel)
+            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
             {
                 Exit();
                 return;
             }
-
-            RefreshScreen();
+            _controller?.Tick();
         }
 
         // ---------------------------------------------------------------- session
@@ -164,55 +177,35 @@ namespace DrugsPlus.Stations
                 return;
 
             _active = runtime;
-            _message = "";
+            _controller = CreateController(runtime.Kind);
             EnterStationView(runtime);
-            _screen = new StationScreen(StationDefinitions.NameOf(runtime.Kind));
-            if (!InventoryOps.DeliverPending(runtime.State))
-                _message = "Your inventory is full; collect the rest later.";
-            RefreshScreen();
+            InventoryOps.DeliverPending(runtime.State);
+            try
+            {
+                _controller.Open(runtime);
+            }
+            catch (Exception e)
+            {
+                MelonLogger.Error($"Could not open the {StationDefinitions.NameOf(runtime.Kind)}: {e}");
+                Exit();
+            }
         }
 
         public static void Exit()
         {
             if (_active == null)
                 return;
-            _minigame = null;
-            _onMinigameDone = null;
-            _screen?.Destroy();
-            _screen = null;
+            try
+            {
+                _controller?.Close();
+            }
+            catch (Exception e)
+            {
+                MelonLogger.Error($"Closing the station failed: {e.Message}");
+            }
+            _controller = null;
             ExitStationView();
             _active = null;
-        }
-
-        private static void StartMinigame(IMinigame minigame, Action<float> onDone)
-        {
-            _minigame = minigame;
-            _onMinigameDone = onDone;
-            _screen.ShowMinigame(minigame);
-        }
-
-        /// <summary>Self-tests only: show a minigame on the open station screen without acting on its result.</summary>
-        internal static void DebugStartMinigame(IMinigame minigame)
-        {
-            if (_screen != null)
-                StartMinigame(minigame, _ => { });
-        }
-
-        private static void FinishMinigame()
-        {
-            var score = _minigame.Score;
-            var done = _onMinigameDone;
-            _minigame = null;
-            _onMinigameDone = null;
-            _screen.HideMinigame();
-            done?.Invoke(score);
-        }
-
-        private static void CancelMinigame()
-        {
-            _minigame = null;
-            _onMinigameDone = null;
-            _screen.HideMinigame();
         }
 
         private static void EnterStationView(Runtime runtime)
@@ -228,7 +221,15 @@ namespace DrugsPlus.Stations
             }
             if (PlayerMovement.Instance != null)
                 PlayerMovement.Instance.CanMove = false;
-            PlayerInventory.Instance?.SetInventoryEnabled(false);
+            HUD.Instance?.SetCrosshairVisible(false);
+
+            // As at the game's stations: the hotbar shows so items can be dragged in and out; nothing is held meanwhile.
+            var inventory = PlayerInventory.Instance;
+            if (inventory != null)
+            {
+                inventory.SetInventoryEnabled(true);
+                inventory.SetEquippingEnabled(false);
+            }
         }
 
         private static void ExitStationView()
@@ -242,167 +243,38 @@ namespace DrugsPlus.Stations
             }
             if (PlayerMovement.Instance != null)
                 PlayerMovement.Instance.CanMove = true;
-            PlayerInventory.Instance?.SetInventoryEnabled(true);
+            HUD.Instance?.SetCrosshairVisible(true);
+            var inventory = PlayerInventory.Instance;
+            if (inventory != null)
+            {
+                inventory.SetInventoryEnabled(true);
+                inventory.SetEquippingEnabled(true);
+            }
         }
 
-        // ---------------------------------------------------------------- screen contents
+        // ---------------------------------------------------------------- stations nobody is using
 
-        private static void RefreshScreen()
+        /// <summary>The Refinery keeps cooking while nobody is at it: finish batches and show the powder.</summary>
+        internal static void TickState(Runtime runtime)
         {
-            if (_screen == null || _active == null)
+            if (runtime.Kind != StationKind.Refinery || runtime.Root == null)
                 return;
-
-            var state = _active.State;
-            TickState(_active);
-            var actions = new List<StationAction>();
-            if (state.Pending.Count > 0)
+            if (RefineryLogic.Tick(runtime.State))
             {
-                var count = state.Pending.Sum(p => p.Count);
-                actions.Add(new StationAction($"Collect {count} waiting item(s)", true, () =>
-                    _message = InventoryOps.DeliverPending(state) ? "Collected." : "Still no room in your inventory."));
-            }
-
-            switch (_active.Kind)
-            {
-                case StationKind.CuringTable: CuringTableScreen(state, actions); break;
-                case StationKind.Refinery: RefineryScreen(state, actions); break;
-                default: PillPressScreen(state, actions); break;
-            }
-
-            if (_minigame == null)
-                _screen.SetActions(actions);
-            else
-                _screen.SetActions(new List<StationAction>());
-        }
-
-        private static void CuringTableScreen(StationState state, List<StationAction> actions)
-        {
-            var guid = _active.Guid;
-            _screen.SetStatus(CuringTableLogic.Status(state));
-            var carried = $"You carry: {InventoryOps.Count(Ids.FreshPods)} fresh, {InventoryOps.Count(Ids.ScoredPods)} scored, " +
-                          $"{InventoryOps.Count(Ids.CuredPods)} cured pods.";
-            _screen.SetInfo($"{_message}\n\nLoad up to {Config.PodsPerBatch.Value} pods. Fresh pods are lanced, then cure for " +
-                            $"{Config.CureMinHours.Value:0}-{Config.CureMaxHours.Value:0} in-game hours; cured pods are scraped into " +
-                            $"Raw Opium Gum ({Config.CuredPodsPerGum.Value} pods per gum, more with a clean scrape).\n\n{carried}");
-
-            switch (state.Stage)
-            {
-                case TableStage.Empty:
-                    actions.Add(new StationAction("Load pods", CuringTableLogic.NextLoadable() != null, () =>
-                        { _message = CuringTableLogic.Load(state, guid) ? "Pods loaded." : "You have no pods."; Click(); }));
-                    break;
-                case TableStage.NeedsLancing:
-                    actions.Add(new StationAction("Lance pods", true, () =>
-                        StartMinigame(new LanceMinigame(state.Count), score =>
-                        {
-                            CuringTableLogic.CompleteLancing(state, guid, score);
-                            Click();
-                            _message = "Pods scored. Leave them to cure.";
-                        })));
-                    actions.Add(new StationAction("Take pods back", true, () => { CuringTableLogic.TakeBack(state); _message = "Pods returned."; }));
-                    break;
-                case TableStage.Curing:
-                    actions.Add(new StationAction("Take pods back (stops curing)", true, () => { CuringTableLogic.TakeBack(state); _message = "Scored pods returned."; }));
-                    break;
-                case TableStage.NeedsScraping:
-                    actions.Add(new StationAction("Scrape gum", true, () =>
-                        StartMinigame(new ScrapeMinigame(state.Count), precision =>
-                        {
-                            var gum = CuringTableLogic.CompleteScraping(state, precision);
-                            Click();
-                            _message = $"Scraped {gum} Raw Opium Gum (precision {precision:P0}).";
-                        })));
-                    actions.Add(new StationAction("Take pods back", true, () => { CuringTableLogic.TakeBack(state); _message = "Cured pods returned."; }));
-                    break;
-            }
-        }
-
-        private static void RefineryScreen(StationState state, List<StationAction> actions)
-        {
-            _screen.SetStatus(RefineryLogic.Status(state));
-            var carried = $"You carry: {InventoryOps.Count(Ids.RawOpiumGum)} Raw Opium Gum, {InventoryOps.Count(Ids.Game.Acid)} Acid, " +
-                          $"{InventoryOps.Count(Ids.Game.Gasoline)} Gasoline.";
-            _screen.SetInfo($"{_message}\n\n{RefineryLogic.Requirements} Makes up to {Config.RefineryPowderPerBatch.Value} Base Powder " +
-                            $"in {Config.RefineryCookMinutes.Value} in-game minutes; keeping the temperature steady gives the full batch.\n\n{carried}");
-
-            switch (state.Stage)
-            {
-                case RefineryStage.Empty:
-                    var missing = RefineryLogic.Missing();
-                    actions.Add(new StationAction(missing ?? "Start refining", missing == null, () =>
-                        StartMinigame(new TemperatureMinigame(), score =>
-                        {
-                            var started = RefineryLogic.Start(state, score);
-                            if (started)
-                                Click();
-                            _message = started
-                                ? $"Refining started (temperature control {score:P0})."
-                                : "Ingredients went missing; nothing started.";
-                        })));
-                    break;
-                case RefineryStage.Done:
-                    actions.Add(new StationAction("Collect Base Powder", true, () => { _message = $"Collected {RefineryLogic.Collect(state)} Base Powder."; Click(); }));
-                    break;
-            }
-        }
-
-        private static void PillPressScreen(StationState state, List<StationAction> actions)
-        {
-            var available = PillPressLogic.PressesAvailable();
-            _screen.SetStatus(available > 0 ? $"Ready - {available} press(es) possible" : "Needs Base Powder and Paracetamol");
-            _screen.SetInfo($"{_message}\n\n{PillPressLogic.Requirements}\n\nYou carry: {InventoryOps.Count(Ids.BasePowder)} Base Powder, " +
-                            $"{InventoryOps.Count(Ids.Game.Paracetamol)} Paracetamol.");
-            actions.Add(new StationAction("Use the press", available > 0, () =>
-                StartMinigame(new LeverMinigame(() => PillPressLogic.PressesAvailable() > 0, () =>
-                {
-                    var pills = PillPressLogic.Press(state);
-                    StationSounds.Play(StationSound.Press, _active.Root.transform.position);
-                    _message = $"Pressed {pills} Percocet.";
-                }, () => (PressCosmetics.StampText(state), PressCosmetics.Dye(state).Color)), _ => { })));
-            actions.Add(new StationAction($"Stamp die: {PressCosmetics.DieName(state)}", true, () => PressCosmetics.NextDie(state)));
-            actions.Add(new StationAction($"Dye: {PressCosmetics.Dye(state).Name}", true, () => PressCosmetics.NextDye(state)));
-        }
-
-        // ---------------------------------------------------------------- prompts
-
-        private static void TickState(Runtime runtime)
-        {
-            var state = runtime.State;
-            var finished = runtime.Kind switch
-            {
-                StationKind.CuringTable => CuringTableLogic.Tick(state),
-                StationKind.Refinery => RefineryLogic.Tick(state),
-                _ => false,
-            };
-            if (finished && runtime.Root != null)
                 StationSounds.Play(StationSound.Ding, runtime.Root.transform.position);
+                RefineryVisuals.Refresh(runtime, false);
+            }
+            else if (runtime.State.Stage == RefineryStage.Cooking)
+                RefineryVisuals.Animate(runtime, runtime.State, null); // flame and timer
         }
-
-        private static void Click() => StationSounds.Play(StationSound.Button, _active?.Root != null ? _active.Root.transform.position : Vector3.zero);
 
         private static string PromptText(Runtime runtime)
         {
             var state = runtime.State;
             var name = StationDefinitions.NameOf(runtime.Kind);
-            if (state.Pending.Count > 0)
-                return $"{name}: collect output";
-            return runtime.Kind switch
-            {
-                StationKind.CuringTable => state.Stage switch
-                {
-                    TableStage.NeedsLancing => $"{name}: lance pods",
-                    TableStage.Curing => $"{name}: curing ({GameClock.FormatRemaining(state.FinishAt)})",
-                    TableStage.NeedsScraping => $"{name}: scrape gum",
-                    _ => $"Use {name}",
-                },
-                StationKind.Refinery => state.Stage switch
-                {
-                    RefineryStage.Cooking => $"{name}: refining ({GameClock.FormatRemaining(state.FinishAt)})",
-                    RefineryStage.Done => $"{name}: collect powder",
-                    _ => $"Use {name}",
-                },
-                _ => $"Use {name}",
-            };
+            if (runtime.Kind == StationKind.Refinery && state.Stage == RefineryStage.Cooking)
+                return $"{name} ({GameClock.FormatRemaining(state.FinishAt)})";
+            return $"Use {name}";
         }
 
         private static InteractionPrompt CreatePrompt(Runtime runtime)
@@ -444,6 +316,8 @@ namespace DrugsPlus.Stations
             var any = false;
             foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
             {
+                if (!renderer.enabled || !renderer.gameObject.activeInHierarchy)
+                    continue;
                 var b = renderer.bounds;
                 for (var i = 0; i < 8; i++)
                 {

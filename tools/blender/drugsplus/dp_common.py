@@ -53,18 +53,27 @@ PALETTE = {
     "DP_Rubber": ("#1D1D1F", 0.85),
     "DP_GaugeFace": ("#F2F0E8", 0.4),
     "DP_Black": ("#161616", 0.5),
+    "DP_Enamel": ("#E8E5DC", 0.35),
+    "DP_Green": ("#3FA34D", 0.5),
+    "DP_Brass": ("#B8954E", 0.4),
+    "DP_Flame": ("#FF8A1E", 0.9),  # the code makes it glow
+    "DP_PaintGrey": ("#6F777D", 0.55),
     # plant
-    "DP_Stem": ("#5F8F3E", 0.6),
-    "DP_Leaf": ("#4A8436", 0.85),  # deep and matte: paler/shinier greens read as white in the game's light
-    "DP_LeafOld": ("#8F9440", 0.85),
+    # plant colours follow the game's own plants (ogkush/coca mats: muted greens, smoothness 0)
+    "DP_Stem": ("#5A7836", 1.0),
+    "DP_Leaf": ("#557F38", 1.0),  # deep and matte: paler/shinier greens read as white in the game's light
+    "DP_LeafOld": ("#8E9046", 1.0),
     "DP_Petal": ("#D8343F", 0.55),
     "DP_PetalBase": ("#2A1530", 0.6),
-    "DP_Pod": ("#8DB35A", 0.5),
-    "DP_PodCrown": ("#6E7442", 0.6),
-    "DP_PodCured": ("#A8A35E", 0.6),
+    "DP_Pod": ("#86A653", 0.85),
+    "DP_PodCrown": ("#666B3C", 1.0),
+    "DP_PodCured": ("#A39A58", 0.9),
+    "DP_PodHusk": ("#B8AB78", 0.95),
+    "DP_PodScraped": ("#8C7A4E", 1.0),
     "DP_Latex": ("#F1ECD6", 0.3),
     "DP_GumCured": ("#6A3F1E", 0.35),
-    "DP_Gum": ("#3A2213", 0.2),
+    "DP_Gum": ("#3B2414", 0.3),
+    "DP_Film": ("#E8EEF2", 0.15, 0.32),
     "DP_Twine": ("#B99B6B", 0.9),
     # packaging and products
     "DP_WaxPaper": ("#EEE6CF", 0.35),
@@ -330,8 +339,18 @@ class MeshBuilder:
         m = m or Matrix.Identity(4)
         sides = [False, True] if double_sided else [False]
         groups = {}
+        # The back copy sits a hair behind the front (along the averaged front normal): Unity culls it from the front
+        # either way, but renderers that draw both sides (Cycles, for the icons) would otherwise z-fight.
+        world = [m @ Vector(v) for v in verts]
+        normals = [Vector((0.0, 0.0, 0.0)) for _ in verts]
+        for f in faces:
+            a, b2, c = world[f[0]], world[f[1]], world[f[2]]
+            n = (b2 - a).cross(c - a)
+            for i in f:
+                normals[i] += n
+        offset = [(-n.normalized() * 0.0002) if n.length > 1e-12 else Vector((0.0, 0.0, 0.0)) for n in normals]
         for back in sides:
-            vs = [self.bm.verts.new(m @ Vector(v)) for v in verts]
+            vs = [self.bm.verts.new(world[i] + (offset[i] if back else Vector((0.0, 0.0, 0.0)))) for i in range(len(verts))]
             for fi, f in enumerate(faces):
                 loop = [vs[i] for i in f]
                 if back:

@@ -1,4 +1,4 @@
-"""Station models: DP_CuringTable, DP_Refinery, DP_PillPress.
+"""Station models: DP_CuttingTable, DP_Refinery, DP_PillPress.
 
 Authored in UNITY coordinates (x right, y up, front of the station at -z) through U()/usize(), then turned with
 flip_front(); after the FBX export every point lands at exactly the Unity position written here. The Anchor_*
@@ -44,177 +44,192 @@ def anchors(root, entries):
         add_anchor(name, root, U(*pos))
 
 
-# ------------------------------------------------------------------------------------------------ curing table
+# ------------------------------------------------------------------------------------------------ cutting table
 
-def curing_table():
+# Cutting Table layout (Unity space, front = +z like the game's own stations). The table and the two trays are the
+# game's own meshes, added in code (Stations/GameParts.cs): its 2 x 1 m metal table narrowed to 1.5 x 0.5 m (top at
+# y 0.97) and its tray, turned sideways, at x = +0.48 (input, the player's left) and -0.48 (output, right). This model is only what sits in the
+# middle: a wooden tool rest with the lancing tool and the flat scraper, plus the anchors the code uses.
+TABLE_TOP = 0.97
+TRAY_X = 0.48
+
+
+def cutting_table():
     b = MeshBuilder()
-    # table
-    ubox(b, (0, 0.87, 0), (1.6, 0.06, 0.8), "DP_Wood", bevel=0.006)
-    for x in (-0.74, 0.74):
-        for z in (-0.34, 0.34):
-            ubox(b, (x, 0.42, z), (0.07, 0.84, 0.07), "DP_WoodDark")
-    for z in (-0.355, 0.355):
-        ubox(b, (0, 0.79, z), (1.41, 0.08, 0.03), "DP_WoodDark")
-    for x in (-0.755, 0.755):
-        ubox(b, (x, 0.79, 0), (0.03, 0.08, 0.62), "DP_WoodDark")
-    ubox(b, (0, 0.25, 0), (1.5, 0.03, 0.7), "DP_Wood")
-    # crate and twine on the shelf
-    ubox(b, (-0.42, 0.33, 0.05), (0.34, 0.13, 0.26), "DP_WoodLight", bevel=0.004)
-    b.torus(0.045, 0.018, Matrix.Translation(U(0.32, 0.285, 0.1)), "DP_Twine", segments=12, sides=6)
+    # tool rest: a small wooden block with two shallow grooves the tools lie in
+    ubox(b, (0, TABLE_TOP + 0.012, -0.03), (0.2, 0.024, 0.15), "DP_WoodLight", bevel=0.004)
+    for x in (-0.05, 0.05):
+        ubox(b, (x, TABLE_TOP + 0.0245, -0.03), (0.032, 0.002, 0.14), "DP_WoodDark")
+    root = b.to_object("DP_CuttingTable")
 
-    # slatted curing tray with a steel rim, offset to the right like the placeholder
-    cx, top = 0.1, 0.9
-    for z in (-0.3, 0.3):
-        ubox(b, (cx, top + 0.018, z), (1.15, 0.035, 0.025), "DP_SteelDark")
-    for x in (cx - 0.565, cx + 0.565):
-        ubox(b, (x, top + 0.018, 0), (0.025, 0.035, 0.62), "DP_SteelDark")
-    for i in range(7):
-        ubox(b, (-0.42 + i * 0.17, top + 0.006, 0), (0.05, 0.012, 0.58), "DP_WoodLight")
-    # a stained rag beside the tools
-    ubox(b, (-0.62, top + 0.003, 0.3), (0.2, 0.006, 0.14), "DP_WaxPaper")
-
-    root = b.to_object("DP_CuringTable")
-
-    # Built-in tools. Each tool IS its anchor: a mesh child of the root, pivot at the anchor point. (Meshes parented
-    # under EMPTY anchors come out of the FBX "Apply Transform" export with scrambled transforms.)
+    # The tools are mesh children of the root (pivot at their origin), so the code can pick them up and animate them.
+    # Lying on the rest, handles toward the player and blades pointing away.
+    toward_back = Matrix.Rotation(math.radians(-90), 4, "Z")
     tool = MeshBuilder()
-    add_lancing_tool(tool, Matrix.Rotation(math.radians(15), 4, "Z"))
-    tool.to_object("Anchor_LancingTool", parent=root, matrix=Matrix.Translation(U(-0.68, 0.91, -0.22)))
+    add_lancing_tool(tool, toward_back)
+    tool.to_object("Tool_Lance", parent=root, matrix=Matrix.Translation(U(-0.05, TABLE_TOP + 0.025, -0.01)))
     tool = MeshBuilder()
-    add_flat_scraper(tool, Matrix.Rotation(math.radians(-10), 4, "Z"))
-    tool.to_object("Anchor_Scraper", parent=root, matrix=Matrix.Translation(U(-0.68, 0.905, 0.12)))
+    add_flat_scraper(tool, toward_back)
+    tool.to_object("Tool_Scraper", parent=root, matrix=Matrix.Translation(U(0.05, TABLE_TOP + 0.025, 0.0)))
 
-    # 10 pod slots: 01-05 front row (z = -0.13), left to right from the player's view; 06-10 back row
-    for row in range(2):
-        for col in range(5):
-            add_anchor(f"Anchor_PodSlot_{row * 5 + col + 1:02}", root, U(-0.35 + col * 0.22, 0.96, -0.13 + row * 0.26))
-    anchors(root, {"Anchor_Input": (-0.55, 0.95, 0), "Anchor_Output": (0.7, 0.95, 0), "Anchor_UI": (0, 1.3, 0)})
-    add_camera_anchor(root, U(0, 1.72, -0.95), U(0.05, 0.92, 0.02))
+    anchors(root, {
+        # seen from the front (the camera looks along -z), the player's left is +x: input on the left, output on the right
+        "Anchor_InTray": (TRAY_X, TABLE_TOP, 0.0),
+        "Anchor_OutTray": (-TRAY_X, TABLE_TOP, 0.0),
+        "Anchor_ToolReady": (0.0, TABLE_TOP + 0.06, 0.1),
+        "Anchor_UI": (0.0, 1.35, 0.0),
+    })
+    add_camera_anchor(root, U(0, 1.47, 0.6), U(0, 0.95, -0.02))
     flip_front(root)
     return root
 
-
 # ------------------------------------------------------------------------------------------------ refinery
+
+# Refinery: on the game's metal table narrowed to 1.5 x 1.0 m (added in code). Seen from the front (+z) the player's
+# left is +x: fuel tank and gasoline on the left, burner and pot in the middle, output tray (the game's, added in
+# code) on the right at x = -0.45. Separate parts the code animates: Pot_Lid (hinged at the back of the rim),
+# Burner_Knob, Gauge_Needle (both turn about their local z) and Flame (shown while cooking).
+FACE_PLAYER = Matrix.Rotation(math.radians(-90), 4, "X")  # local +Z -> Unity +z (towards the player)
+BX, BZ = 0.1, -0.08  # burner centre
+
 
 def refinery():
     b = MeshBuilder()
-    # base and frame
-    ubox(b, (0, 0.04, 0), (1.1, 0.08, 0.9), "DP_Iron", bevel=0.004)
-    for x in (-0.47, 0.47):
-        for z in (-0.37, 0.37):
-            ubox(b, (x, 0.5, z), (0.06, 0.92, 0.06), "DP_SteelDark")
-    for z in (-0.37, 0.37):
-        ubox(b, (0, 0.95, z), (1.0, 0.05, 0.05), "DP_SteelDark")
-    for x in (-0.47, 0.47):
-        ubox(b, (x, 0.95, 0), (0.05, 0.05, 0.8), "DP_SteelDark")
-
-    # burner
-    ubox(b, (0, 0.2, 0), (0.5, 0.24, 0.5), "DP_Iron", bevel=0.01)
-    b.torus(0.15, 0.016, Matrix.Translation(U(0, 0.335, 0)), "DP_SteelDark", segments=16, sides=6)
-    for k in range(8):
-        a = 2 * math.pi * k / 8
-        ucyl(b, (0.15 * math.cos(a), 0.34, 0.15 * math.sin(a)), 0.012, 0.035, "DP_Copper", segments=6, radius_top=0.0)
-
-    # copper vat with a lid and a chimney
-    vat = [(0.0, 0.0), (0.3, 0.0), (0.355, 0.05), (0.37, 0.36), (0.36, 0.66), (0.33, 0.74), (0.0, 0.75)]
-    b.lathe(vat, Matrix.Translation(U(0, 0.38, 0)), "DP_Copper", segments=20, smooth=50)
-    b.torus(0.362, 0.014, Matrix.Translation(U(0, 0.98, 0)), "DP_SteelDark", segments=20, sides=6)
-    lid = [(0.0, 0.0), (0.31, 0.0), (0.24, 0.07), (0.1, 0.11), (0.0, 0.115)]
-    b.lathe(lid, Matrix.Translation(U(0, 1.12, 0)), "DP_SteelDark", segments=20, smooth=50)
-    utube(b, [(0.14, 1.2, 0.12), (0.14, 1.3, 0.12), (0.16, 1.38, 0.14), (0.16, 1.46, 0.14)], 0.035, "DP_SteelDark")
-
-    # fuel inlet: a red jerry-can style tank feeding the burner
-    ubox(b, (0.5, 0.36, -0.1), (0.1, 0.2, 0.16), "DP_Red", bevel=0.01)
-    ucyl(b, (0.5, 0.46, -0.13), 0.02, 0.04, "DP_Black", segments=8)
-    utube(b, [(0.47, 0.3, -0.1), (0.4, 0.28, -0.06), (0.25, 0.24, -0.02)], 0.012, "DP_Rubber", sides=6)
-
-    # gauge on the front, piped to the vat
-    b.cylinder(0.072, 0.03, Matrix.Translation(U(0, 0.85, -0.37)) @ FACE_FRONT, "DP_SteelDark", segments=16)
-    b.cylinder(0.062, 0.004, Matrix.Translation(U(0, 0.85, -0.4)) @ FACE_FRONT, "DP_GaugeFace", segments=16)
-    needle = Matrix.Translation(U(0.0, 0.85, -0.405)) @ Matrix.Rotation(math.radians(35), 4, "Y")
-    b.box((0.05, 0.003, 0.006), needle @ Matrix.Translation((0.025, 0, 0)), "DP_Red")
-    utube(b, [(0, 0.85, -0.36), (0, 0.85, -0.33)], 0.012, "DP_SteelDark", sides=6)
-
-    # output tray with a spout from the vat
-    ubox(b, (-0.35, 0.5, -0.48), (0.3, 0.04, 0.22), "DP_Steel", bevel=0.004)
-    for z in (-0.585, -0.375):
-        ubox(b, (-0.35, 0.53, z), (0.3, 0.03, 0.012), "DP_Steel")
-    utube(b, [(-0.25, 0.62, -0.24), (-0.3, 0.6, -0.36), (-0.33, 0.57, -0.43)], 0.018, "DP_Copper", sides=6)
-
+    top = TABLE_TOP
+    # burner: cast-iron base, burner body, flame ring, three legs and the pot ring
+    ucyl(b, (BX, top, BZ), 0.13, 0.012, "DP_Iron", segments=20)
+    ucyl(b, (BX, top + 0.012, BZ), 0.07, 0.05, "DP_Iron", segments=16, radius_top=0.062)
+    b.torus(0.075, 0.009, Matrix.Translation(U(BX, top + 0.068, BZ)), "DP_SteelDark", segments=20, sides=6)
+    for k in range(3):
+        a = math.radians(90 + k * 120)
+        x0, z0 = BX + 0.125 * math.cos(a), BZ + 0.125 * math.sin(a)
+        utube(b, [(x0, top + 0.012, z0), (BX + 0.15 * math.cos(a), top + 0.105, BZ + 0.15 * math.sin(a))], 0.008, "DP_Iron", sides=6)
+    b.torus(0.15, 0.008, Matrix.Translation(U(BX, top + 0.105, BZ)), "DP_Iron", segments=24, sides=6)
+    # stainless stock pot on the ring, two handles
+    pot = [(0.0, 0.0), (0.125, 0.0), (0.138, 0.012), (0.14, 0.2), (0.146, 0.205), (0.146, 0.212), (0.13, 0.212), (0.13, 0.03), (0.0, 0.03)]
+    b.lathe(pot, Matrix.Translation(U(BX, top + 0.11, BZ)), "DP_Steel", segments=24, smooth=50)
+    for side in (-1, 1):
+        utube(b, [(BX + side * 0.14, top + 0.29, BZ), (BX + side * 0.175, top + 0.295, BZ), (BX + side * 0.175, top + 0.27, BZ),
+                  (BX + side * 0.14, top + 0.265, BZ)], 0.008, "DP_SteelDark", sides=6)
+    # fuel tank (back left) with filler cap and the hose to the burner
+    tx, tz = 0.52, -0.28
+    ucyl(b, (tx, top, tz), 0.075, 0.17, "DP_Red", segments=16)
+    b.torus(0.075, 0.006, Matrix.Translation(U(tx, top + 0.17, tz)), "DP_Red", segments=16, sides=5)
+    ucyl(b, (tx, top + 0.17, tz), 0.06, 0.012, "DP_Red", segments=16, radius_top=0.035)
+    ucyl(b, (tx + 0.02, top + 0.182, tz), 0.018, 0.02, "DP_Black", segments=10)
+    utube(b, [(tx - 0.06, top + 0.04, tz), (0.36, top + 0.02, -0.2), (0.24, top + 0.02, -0.12), (BX + 0.065, top + 0.03, BZ)], 0.009, "DP_Rubber", sides=6)
+    # gauge on a short post, front left of the burner, facing the player
+    gx, gy, gz = 0.36, top + 0.16, 0.1
+    ucyl(b, (gx, top, gz - 0.03), 0.012, gy - top, "DP_SteelDark", segments=8)
+    b.cylinder(0.055, 0.028, Matrix.Translation(U(gx, gy, gz - 0.03)) @ FACE_PLAYER, "DP_SteelDark", segments=20)
+    b.cylinder(0.047, 0.003, Matrix.Translation(U(gx, gy, gz - 0.003)) @ FACE_PLAYER, "DP_GaugeFace", segments=20)
+    # green "good" band on the dial (an arc of small quads)
+    for k in range(6):
+        a = math.radians(70 - k * 8)
+        ubox(b, (gx + 0.036 * math.cos(a), gy + 0.036 * math.sin(a), gz + 0.0005), (0.008, 0.008, 0.001), "DP_Green")
+    # timer: a little box with a dark screen, front left corner
+    ubox(b, (0.6, top + 0.035, 0.3), (0.14, 0.07, 0.06), "DP_SteelDark", bevel=0.004)
+    ubox(b, (0.6, top + 0.037, 0.3305), (0.11, 0.045, 0.002), "DP_Black")
+    # enamel dish for the gum, front middle
+    dish = [(0.0, 0.0), (0.06, 0.0), (0.078, 0.012), (0.085, 0.022), (0.079, 0.022), (0.072, 0.014), (0.056, 0.006), (0.0, 0.006)]
+    b.lathe(dish, Matrix.Translation(U(-0.12, top, 0.24)), "DP_Enamel", segments=20, smooth=50)
     root = b.to_object("DP_Refinery")
+
+    # moving parts (mesh children, pivot at their own origin)
+    lid = MeshBuilder()
+    lid_profile = [(0.0, 0.03), (0.06, 0.028), (0.13, 0.012), (0.152, 0.0), (0.152, -0.008), (0.0, -0.008)]
+    lid.lathe(lid_profile, Matrix.Translation(U(0, 0, 0.15)), "DP_Steel", segments=24, smooth=50)
+    lid.cylinder(0.016, 0.022, Matrix.Translation(U(0, 0.028, 0.15)), "DP_Black", segments=10)
+    lid.to_object("Pot_Lid", parent=root, matrix=Matrix.Translation(U(BX, top + 0.33, BZ - 0.15)))
+
+    knob = MeshBuilder()
+    knob.cylinder(0.02, 0.016, FACE_PLAYER, "DP_Black", segments=12)
+    knob.box((0.006, 0.026, 0.006), Matrix.Translation(U(0, 0.006, 0.019)), "DP_GaugeFace")
+    knob.to_object("Burner_Knob", parent=root, matrix=Matrix.Translation(U(BX, top + 0.035, BZ + 0.072)))
+
+    needle = MeshBuilder()
+    needle.box((0.004, 0.038, 0.002), Matrix.Translation(U(0, 0.017, 0)), "DP_Red")
+    needle.cylinder(0.005, 0.003, FACE_PLAYER, "DP_Black", segments=8)
+    needle.to_object("Gauge_Needle", parent=root, matrix=Matrix.Translation(U(gx, gy, gz + 0.002)))
+
+    flame = MeshBuilder()
+    for k in range(12):
+        a = 2 * math.pi * k / 12
+        flame.cylinder(0.008, 0.03, Matrix.Translation(U(0.072 * math.cos(a), 0, 0.072 * math.sin(a))), "DP_Flame", segments=6,
+                       radius_top=0.0)
+    flame.to_object("Flame", parent=root, matrix=Matrix.Translation(U(BX, top + 0.07, BZ)))
+
     anchors(root, {
-        "Anchor_Burner": (0, 0.25, 0),
-        "Anchor_FuelInlet": (0.5, 0.35, -0.1),
-        "Anchor_Gauge": (0, 0.85, -0.4),
-        "Anchor_Input": (0, 1.25, 0),
-        "Anchor_Output": (-0.35, 0.53, -0.48),
-        "Anchor_UI": (0, 1.5, 0),
+        "Anchor_PotCenter": (BX, top + 0.15, BZ),
+        "Anchor_GumDish": (-0.12, top + 0.006, 0.24),
+        "Anchor_AcidSpot": (-0.22, top, -0.2),
+        "Anchor_FuelSpot": (0.62, top, 0.0),  # left of the gauge, in front of the tank
+        "Anchor_FuelCap": (tx + 0.02, top + 0.2, tz),
+        "Anchor_Timer": (0.6, top + 0.037, 0.333),
+        "Anchor_OutTray": (-0.45, top, 0.08),
     })
-    add_camera_anchor(root, U(0, 1.55, -1.25), U(0, 0.8, 0))
+    add_camera_anchor(root, U(0.02, 1.66, 0.98), U(0.02, 1.02, -0.06))
     flip_front(root)
     return root
 
 
 # ------------------------------------------------------------------------------------------------ pill press
 
+# Pill Press: a benchtop press on the game's metal table narrowed to 1.0 x 0.5 m (added in code), output tray (the
+# game's) at the player's right (x = -0.32). Moving parts: Lever (hinged on the right of the head, arm toward the
+# player, 25 degrees up; pulling it down turns it about its local x), Ram (slides down) and Hopper_Fill (shown when
+# the press is loaded).
+PX = 0.06  # press centre
+
+
 def pill_press():
     b = MeshBuilder()
-    # cabinet with drawers and a wooden benchtop
-    ubox(b, (0, 0.375, 0), (0.9, 0.75, 0.7), "DP_PaintGreen", bevel=0.01)
-    for y in (0.58, 0.36, 0.14):
-        ubox(b, (0, y, -0.352), (0.8, 0.18, 0.008), "DP_SteelDark")
-        ubox(b, (0, y + 0.03, -0.362), (0.14, 0.025, 0.02), "DP_Steel")
-    ubox(b, (0, 0.765, 0), (0.95, 0.03, 0.75), "DP_Wood", bevel=0.004)
-
-    # press frame: base plate, column, head
-    ubox(b, (0, 0.79, 0.05), (0.42, 0.02, 0.42), "DP_SteelDark")
-    ubox(b, (0, 1.12, 0.18), (0.22, 0.68, 0.22), "DP_Steel", bevel=0.008)
-    ubox(b, (0, 1.38, 0.08), (0.38, 0.24, 0.36), "DP_PaintGreen", bevel=0.015)
-    ucyl(b, (0, 0.9, 0), 0.04, 0.36, "DP_Steel", segments=12)  # ram
-    ucyl(b, (0, 0.88, 0), 0.05, 0.03, "DP_SteelDark", segments=12)  # punch
-
-    # die plate with cavities
-    ubox(b, (0, 0.81, 0), (0.3, 0.03, 0.3), "DP_SteelDark")
-    for i in range(3):
-        for j in range(3):
-            ucyl(b, (-0.07 + i * 0.07, 0.825, -0.07 + j * 0.07), 0.012, 0.002, "DP_Black", segments=8, smooth=0)
-
-    # hopper above the head: a closed funnel with a dark disc for the opening (Unity culls back faces, so an
-    # open, single-sided funnel would look see-through from above)
-    ucyl(b, (0, 1.5, 0.1), 0.045, 0.19, "DP_Steel", segments=16, radius_top=0.145)
-    ucyl(b, (0, 1.6905, 0.1), 0.128, 0.002, "DP_Black", segments=16, smooth=0)
-
-    # output tray
-    ubox(b, (-0.28, 0.795, -0.18), (0.28, 0.03, 0.22), "DP_Steel", bevel=0.004)
-    for z in (-0.285, -0.075):
-        ubox(b, (-0.28, 0.815, z), (0.28, 0.02, 0.01), "DP_Steel")
-
+    top = TABLE_TOP
+    ubox(b, (PX, top + 0.012, -0.02), (0.26, 0.024, 0.26), "DP_PaintGrey", bevel=0.004)          # base
+    ubox(b, (PX, top + 0.27, -0.13), (0.09, 0.5, 0.08), "DP_PaintGrey", bevel=0.006)             # column
+    ubox(b, (PX, top + 0.44, -0.06), (0.2, 0.13, 0.2), "DP_PaintGreen", bevel=0.012)             # head
+    ucyl(b, (PX, top + 0.024, -0.0), 0.075, 0.03, "DP_SteelDark", segments=20)                   # die table
+    ucyl(b, (PX, top + 0.054, 0.0), 0.06, 0.004, "DP_Steel", segments=20)                        # die plate
+    for k in range(4):
+        a = math.radians(45 + k * 90)
+        ucyl(b, (PX + 0.028 * math.cos(a), top + 0.058, 0.028 * math.sin(a)), 0.009, 0.0008, "DP_Black", segments=10, smooth=0)
+    # hopper: an open funnel on the head with a dark mouth
+    ucyl(b, (PX, top + 0.505, -0.06), 0.03, 0.1, "DP_Steel", segments=16, radius_top=0.085)
+    ucyl(b, (PX, top + 0.6045, -0.06), 0.075, 0.001, "DP_Black", segments=16, smooth=0)
+    ubox(b, (PX - 0.1, top + 0.44, -0.06), (0.02, 0.06, 0.06), "DP_SteelDark")                    # lever boss
     root = b.to_object("DP_PillPress")
 
-    # Lever: the lever mesh IS Anchor_Lever (mesh child of the root, pivot at the hinge; see the tools above).
-    # The arm points to the front, 25 degrees up; pulling down = rotating about local X.
+    # Ram: pivot at its top; the code slides it down to the die
+    ram = MeshBuilder()
+    ram.cylinder(0.022, 0.19, Matrix.Translation(U(0, -0.19, 0)), "DP_Steel", segments=12)
+    ram.cylinder(0.03, 0.02, Matrix.Translation(U(0, -0.21, 0)), "DP_SteelDark", segments=12)
+    ram.to_object("Ram", parent=root, matrix=Matrix.Translation(U(PX, top + 0.375, 0.0)))
+
+    # Lever: hinge on the player's right of the head; arm toward the player, 25 degrees up, red ball grip
     lever = MeshBuilder()
-    lever.cylinder(0.035, 0.05, ALONG_X @ Matrix.Translation((0, 0, -0.01)), "DP_SteelDark", segments=12)
+    lever.cylinder(0.026, 0.03, ALONG_X @ Matrix.Translation((0, 0, -0.015)), "DP_SteelDark", segments=12)
     up = math.radians(25)
-    tip = U(0.03, 0.5 * math.sin(up), -0.5 * math.cos(up))
-    lever.tube([U(0.02, 0.0, 0.0), tip], [0.016, 0.013], "DP_Steel", sides=8)
-    lever.sphere((0.034, 0.034, 0.034), Matrix.Translation(tip), "DP_Red", segments=10, rings=6)
-    lever.to_object("Anchor_Lever", parent=root, matrix=Matrix.Translation(U(0.2, 1.38, 0.08)))
+    tip = U(-0.02, 0.3 * math.sin(up), 0.3 * math.cos(up))
+    lever.tube([U(-0.012, 0.0, 0.0), tip], [0.011, 0.009], "DP_Steel", sides=8)
+    lever.sphere((0.026, 0.026, 0.026), Matrix.Translation(tip), "DP_Red", segments=10, rings=6)
+    lever.to_object("Lever", parent=root, matrix=Matrix.Translation(U(PX - 0.12, top + 0.44, -0.06)))
+
+    fill = MeshBuilder()
+    fill.ico((0.06, 0.06, 0.02), Matrix.Translation(U(0, 0.0, 0)), "DP_Powder", subdivisions=2, jitter=0.08, seed=5)
+    fill.to_object("Hopper_Fill", parent=root, matrix=Matrix.Translation(U(PX, top + 0.59, -0.06)))
 
     anchors(root, {
-        "Anchor_Hopper": (0, 1.6, 0.1),
-        "Anchor_DiePlate": (0, 0.8, 0),
-        "Anchor_Input": (0, 1.65, 0.1),
-        "Anchor_Output": (-0.28, 0.83, -0.18),
-        "Anchor_UI": (0, 1.8, 0),
+        "Anchor_Die": (PX, top + 0.059, 0.0),
+        "Anchor_PowderSpot": (0.36, top, 0.1),
+        "Anchor_FillerSpot": (0.36, top, -0.12),
+        "Anchor_OutTray": (-0.3, top, 0.04),
     })
-    add_camera_anchor(root, U(0.05, 1.55, -1.05), U(0.05, 1.05, 0.05))
+    add_camera_anchor(root, U(0.0, 1.74, 0.86), U(0.0, 1.13, -0.03))
     flip_front(root)
     return root
 
-
 BUILDERS = {
-    "DP_CuringTable": curing_table,
+    "DP_CuttingTable": cutting_table,
     "DP_Refinery": refinery,
     "DP_PillPress": pill_press,
 }

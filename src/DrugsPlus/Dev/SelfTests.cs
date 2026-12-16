@@ -37,6 +37,12 @@ namespace DrugsPlus.Dev
         {
             ctx.Check("rank", true, LevelManager.Instance != null ? LevelManager.Instance.GetFullRank().ToString() : "unknown");
 
+            if (ctx.Suite.StartsWith("probe"))
+            {
+                yield return Probe.Run(ctx);
+                yield break;
+            }
+
             if (ctx.Stage == 1)
                 yield return Stage1(ctx);
             else
@@ -79,8 +85,11 @@ namespace DrugsPlus.Dev
             var pot = new Il2CppScheduleOne.ObjectScripts.Pot[1];
             yield return PlantTests.PlantHalfGrown(ctx, pot);
 
-            // Phase 3: place the stations, run the chain, leave a batch curing for stage 2.
+            // Stations: place them and run the whole chain the way a player does; the Cutting Table keeps contents for stage 2.
             yield return StationTests.Run(ctx);
+
+            // v2: Scored Pods dry on the game's drying rack (one batch left half-dried for stage 2).
+            yield return DryingTests.Run(ctx);
 
             // Phase 4: Walter Greene (checked, shown, then unlocked; the unlock is saved for stage 2).
             yield return NpcTests.Stage1(ctx);
@@ -104,6 +113,7 @@ namespace DrugsPlus.Dev
             }
             PlantTests.CheckReloaded(ctx);
             StationTests.CheckReloaded(ctx);
+            DryingTests.CheckReloaded(ctx);
             NpcTests.Stage2(ctx);
             ctx.Check("reload.percocet.discovered", IsDiscovered());
             ctx.Check("reload.percocet.listed", IsListed());

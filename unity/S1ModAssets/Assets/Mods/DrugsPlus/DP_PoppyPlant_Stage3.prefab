@@ -64,8 +64,8 @@ MeshRenderer:
   - {fileID: -8311236659248595801, guid: 7d03aec5b3bfcce449e37673a87e6314, type: 3}
   - {fileID: 1095553513293264273, guid: 7d03aec5b3bfcce449e37673a87e6314, type: 3}
   - {fileID: 949322799489733513, guid: 7d03aec5b3bfcce449e37673a87e6314, type: 3}
-  - {fileID: -5521938730848035163, guid: 7d03aec5b3bfcce449e37673a87e6314, type: 3}
   - {fileID: -6692438857988536728, guid: 7d03aec5b3bfcce449e37673a87e6314, type: 3}
+  - {fileID: -5521938730848035163, guid: 7d03aec5b3bfcce449e37673a87e6314, type: 3}
   - {fileID: 2461066924284430887, guid: 7d03aec5b3bfcce449e37673a87e6314, type: 3}
   - {fileID: 1186364372206791843, guid: 7d03aec5b3bfcce449e37673a87e6314, type: 3}
   m_StaticBatchInfo:

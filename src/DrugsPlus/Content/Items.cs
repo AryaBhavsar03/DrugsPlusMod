@@ -8,7 +8,8 @@ namespace DrugsPlus.Content
 {
     /// <summary>
     /// The production-chain items. All are quality items, so plant quality carries through to the pills.
-    /// Until Phase 5's models exist they borrow the coca leaf / cocaine base world models and icons.
+    /// They are clones of the coca leaf / cocaine base definitions (native item behaviour), with DrugsPlus models
+    /// on shelves, on the drying rack and in hand (ItemVisuals) and DrugsPlus icons (ModVisuals).
     /// </summary>
     internal static class Items
     {
@@ -21,18 +22,18 @@ namespace DrugsPlus.Content
         public static void Register()
         {
             Ensure(Ids.FreshPods, Ids.Game.CocaLeaf, "Fresh Green Pods",
-                "Unripe poppy pods, fresh off the plant. Lance them at a Curing & Scraping Table.", 8f);
+                "Unripe poppy pods, fresh off the plant. Lance them at a Cutting Table.", 8f, "DP_FreshPods", true);
             Ensure(Ids.ScoredPods, Ids.Game.CocaLeaf, "Scored Pods",
-                "Lanced poppy pods weeping pale latex. Leave them on the table to cure.", 9f);
-            Ensure(Ids.CuredPods, Ids.Game.CocaLeaf, "Cured Pods",
-                "Pods crusted with dark, hardened gum, ready to scrape.", 10f);
+                "Lanced poppy pods weeping pale latex. Hang them on a Drying Rack until the latex darkens.", 9f, "DP_ScoredPods", true);
+            Ensure(Ids.CuredPods, Ids.Game.CocaLeaf, "Dried Pods",
+                "Pods crusted with dark, dried latex. Scrape them at a Cutting Table.", 10f, "DP_CuredPods", true);
             Ensure(Ids.RawOpiumGum, Ids.Game.CocaineBase, "Raw Opium Gum",
-                "A sticky brown lump scraped from cured pods. Refine it with acid.", 40f);
+                "A sticky brown lump scraped from dried pods. Refine it with acid.", 40f, "DP_RawOpiumGum", false);
             Ensure(Ids.BasePowder, Ids.Game.CocaineBase, "Base Powder",
-                "Refined off-white powder. Press it into pills with a filler.", 45f);
+                "Refined off-white powder. Press it into pills with a filler.", 45f, "DP_BasePowder", false);
         }
 
-        private static void Ensure(string id, string templateId, string name, string description, float price)
+        private static void Ensure(string id, string templateId, string name, string description, float price, string model, bool pod)
         {
             if (Registered.TryGetValue(id, out var existing))
             {
@@ -47,7 +48,8 @@ namespace DrugsPlus.Content
                 .Build();
 
             Registered[id] = definition;
-            MelonLogger.Msg($"Registered {id} (placeholder visuals from '{templateId}').");
+            ItemVisuals.Apply(id, model, pod);
+            MelonLogger.Msg($"Registered {id} (cloned from '{templateId}', model {(ModAssets.Available ? model : "borrowed")}).");
         }
     }
 }

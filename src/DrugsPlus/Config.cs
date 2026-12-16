@@ -20,12 +20,9 @@ namespace DrugsPlus
         public static MelonPreferences_Entry<int> PodsPerPlant;
         public static MelonPreferences_Entry<int> PlantGrowthHours;
 
-        // Curing & Scraping Table
-        public static MelonPreferences_Entry<int> PodsPerBatch;
-        public static MelonPreferences_Entry<float> CureMinHours;
-        public static MelonPreferences_Entry<float> CureMaxHours;
+        // Cutting Table and drying
         public static MelonPreferences_Entry<int> CuredPodsPerGum;
-        public static MelonPreferences_Entry<float> MaxScrapeYieldMultiplier;
+        public static MelonPreferences_Entry<float> DryingHours;
 
         // Refinery and Pill Press
         public static MelonPreferences_Entry<int> RefineryGumPerBatch;
@@ -55,18 +52,15 @@ namespace DrugsPlus
             PodsPerPlant = _category.CreateEntry("PodsPerPlant", 8, "Fresh Green Pods per mature plant");
             PlantGrowthHours = _category.CreateEntry("PlantGrowthHours", 36, "Poppy plant growth time (in-game hours)");
 
-            PodsPerBatch = _category.CreateEntry("PodsPerBatch", 10, "Pods per Curing & Scraping Table batch");
-            CureMinHours = _category.CreateEntry("CureMinHours", 4f, "Minimum curing time (in-game hours)");
-            CureMaxHours = _category.CreateEntry("CureMaxHours", 6f, "Maximum curing time (in-game hours)");
-            CuredPodsPerGum = _category.CreateEntry("CuredPodsPerGum", 4, "Cured pods scraped into one Raw Opium Gum");
-            MaxScrapeYieldMultiplier = _category.CreateEntry("MaxScrapeYieldMultiplier", 1.5f, "Gum yield multiplier for a perfect scrape");
+            CuredPodsPerGum = _category.CreateEntry("CuredPodsPerGum", 4, "Dried pods scraped into one Raw Opium Gum");
+            DryingHours = _category.CreateEntry("DryingHours", 6f, "In-game hours Scored Pods hang on a Drying Rack before they are Dried Pods (max 11.5)");
 
             RefineryGumPerBatch = _category.CreateEntry("RefineryGumPerBatch", 4, "Raw Opium Gum per Refinery batch (plus 1 acid, 1 gasoline)");
             RefineryPowderPerBatch = _category.CreateEntry("RefineryPowderPerBatch", 4, "Base Powder produced per Refinery batch");
             RefineryCookMinutes = _category.CreateEntry("RefineryCookMinutes", 120, "Refinery cook time after the temperature minigame (in-game minutes)");
             PillsPerPowder = _category.CreateEntry("PillsPerPowder", 4, "Percocet pills per Base Powder (plus 1 paracetamol)");
 
-            CuringTablePrice = _category.CreateEntry("CuringTablePrice", 3500f, "Curing & Scraping Table price ($)");
+            CuringTablePrice = _category.CreateEntry("CuringTablePrice", 3500f, "Cutting Table price ($)");
             RefineryPrice = _category.CreateEntry("RefineryPrice", 5000f, "Refinery price ($)");
             PillPressPrice = _category.CreateEntry("PillPressPrice", 2500f, "Pill Press price ($)");
 

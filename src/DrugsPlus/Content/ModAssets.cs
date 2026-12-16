@@ -37,7 +37,10 @@ namespace DrugsPlus.Content
                 return null;
             var prefab = AssetBundleLoader.LoadAsset<GameObject>(_bundle, name);
             if (prefab != null && ShadersFixed.Add(name))
+            {
                 AssetBundleLoader.FixShaders(prefab);
+                GameMaterials.Apply(prefab); // metals and plastics shade like the game's own objects
+            }
             return prefab;
         }
 

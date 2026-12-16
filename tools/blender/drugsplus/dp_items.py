@@ -6,12 +6,12 @@ Each builder returns the root object (one joined mesh named after the prefab). R
 import math
 import random
 
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 from dp_common import MeshBuilder, xf
 from dp_parts import add_flat_scraper, add_lancing_tool, add_lying_pod
 
-POD_HEIGHT = 0.045  # a fresh poppy pod is about 4-5 cm tall
+POD_HEIGHT = 0.06  # pods match the plant's (exaggerated like the game's own produce)
 
 
 def seed_packet():
@@ -57,14 +57,58 @@ def cured_pods():
     return _pod_bunch("DP_CuredPods", "cured")
 
 
+def _gum_lump(b, m, scale=1.0, seed=7):
+    """A smooth, slightly flattened lump of dark gum resting on m's origin."""
+    b.ico((0.026 * scale, 0.023 * scale, 0.017 * scale), m @ Matrix.Translation((0, 0, 0.0145 * scale)), "DP_Gum",
+          subdivisions=3, jitter=0.05, seed=seed, floor=-0.0145)
+
+
+def _paper_cup(b, m, half=0.05, inner=0.026, lift=0.016):
+    """A square of parchment with its edges folded up around whatever sits in the middle (double-sided)."""
+    i, o = inner, half
+    verts = [(-i, -i, 0), (i, -i, 0), (i, i, 0), (-i, i, 0),                       # flat middle
+             (-o, -o * 0.92, lift), (o, -o, lift * 0.8), (o * 0.95, o, lift * 1.1), (-o, o, lift * 0.9)]  # raised rim
+    faces = [(0, 1, 2, 3), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)]
+    b.sheet(verts, faces, m, "DP_WaxPaper", smooth=30)
+
+
 def raw_opium_gum():
-    """A dark, sticky lump of gum on a square of wax paper."""
+    """A glossy ball of dark gum sitting in a square of parchment folded up around it, chunky like the game's lumps."""
     b = MeshBuilder()
-    b.box((0.11, 0.11, 0.0015), xf((0, 0, 0.00075), (0, 0, 12)), "DP_WaxPaper")
-    b.ico((0.034, 0.029, 0.019), xf((0.004, -0.003, 0.0015)), "DP_Gum", subdivisions=2, jitter=0.16, seed=7,
-          floor=0.0)
-    b.ico((0.012, 0.01, 0.008), xf((-0.03, 0.022, 0.0015)), "DP_Gum", subdivisions=1, jitter=0.2, seed=3, floor=0.0)
+    _paper_cup(b, xf((0, 0, 0.0005), (0, 0, 10)))
+    _gum_lump(b, Matrix.Translation((0, 0, 0.001)), 1.0)
     return b.to_object("DP_RawOpiumGum")
+
+def gum_lump():
+    """The bare lump growing on the Cutting Table's output tray while pods are scraped (scaled by progress in code),
+    on a square of wax paper."""
+    b = MeshBuilder()
+    b.box((0.085, 0.085, 0.0015), xf((0, 0, 0.00075), (0, 0, 9)), "DP_WaxPaper")
+    _gum_lump(b, Matrix.Translation((0, 0, 0.0015)), 1.0, seed=21)
+    return b.to_object("DP_GumLump")
+
+
+def _single_pod(name, state):
+    """One cut pod lying on its side (crown toward +X), for the Cutting Table's trays."""
+    b = MeshBuilder()
+    add_lying_pod(b, Matrix.Translation((-0.02, 0, 0)), POD_HEIGHT, state, stem=0.6)
+    return b.to_object(name)
+
+
+def pod_fresh():
+    return _single_pod("DP_Pod_Fresh", "fresh")
+
+
+def pod_scored():
+    return _single_pod("DP_Pod_Scored", "scored")
+
+
+def pod_dried():
+    return _single_pod("DP_Pod_Dried", "cured")
+
+
+def pod_husk():
+    return _single_pod("DP_Pod_Husk", "husk")
 
 
 def base_powder():
@@ -131,4 +175,9 @@ BUILDERS = {
     "DP_PercPillPile": perc_pill_pile,
     "DP_LancingTool": lancing_tool,
     "DP_FlatScraper": flat_scraper,
+    "DP_GumLump": gum_lump,
+    "DP_Pod_Fresh": pod_fresh,
+    "DP_Pod_Scored": pod_scored,
+    "DP_Pod_Dried": pod_dried,
+    "DP_Pod_Husk": pod_husk,
 }

@@ -126,4 +126,5 @@ def main():
         print(f"[render_icons] {name} -> {target}")
 
 
-main()
+if __name__ == "__main__":
+    main()

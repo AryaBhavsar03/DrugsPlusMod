@@ -12,6 +12,7 @@ namespace DrugsPlus.Stations
         Press,  // Brick Press slam
         Button, // Lab Oven button
         Ding,   // Lab Oven "done" ding
+        Snip,   // plant trimmers (lancing and scraping pods)
     }
 
     /// <summary>
@@ -23,6 +24,7 @@ namespace DrugsPlus.Stations
         private static AudioSourceController _press;
         private static AudioSourceController _button;
         private static AudioSourceController _ding;
+        private static AudioSourceController _snip;
 
         /// <summary>GameLifecycle.OnLoadComplete: find the source sounds on the native station prefabs.</summary>
         public static void Load()
@@ -32,6 +34,7 @@ namespace DrugsPlus.Stations
             _press = brickPress != null ? brickPress.SlamSound : null;
             _button = labOven != null ? labOven.ButtonSound : null;
             _ding = labOven != null ? labOven.DingSound : null;
+            _snip = Registry.GetItem("cocaseed")?.TryCast<Il2CppScheduleOne.Growing.SeedDefinition>()?.PlantPrefab?.SnipSound;
             if (_press == null || _button == null || _ding == null)
                 MelonLogger.Warning("Some station sounds were not found; those actions will be silent.");
         }
@@ -44,6 +47,7 @@ namespace DrugsPlus.Stations
             {
                 StationSound.Press => _press,
                 StationSound.Button => _button,
+                StationSound.Snip => _snip,
                 _ => _ding,
             };
             if (source == null)

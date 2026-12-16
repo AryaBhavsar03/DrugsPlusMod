@@ -22,15 +22,15 @@ namespace DrugsPlus.Stations
 
         private static readonly Spec[] Specs =
         {
-            new(Ids.CuringTable, StationKind.CuringTable, "Curing & Scraping Table",
-                "Lance fresh poppy pods, let them cure, then scrape off the gum. Lancing tool and scraper included.",
-                4, 2, BuildSoundType.Wood, () => Config.CuringTablePrice.Value),
+            new(Ids.CuringTable, StationKind.CuringTable, "Cutting Table",
+                "A narrow steel bench for poppy pods: lance fresh pods for the drying rack, then scrape the dried pods into Raw Opium Gum. Lancing tool and scraper included.",
+                3, 1, BuildSoundType.Metal, () => Config.CuringTablePrice.Value),
             new(Ids.Refinery, StationKind.Refinery, "Refinery",
-                "Refines Raw Opium Gum with Acid into Base Powder. Runs on Gasoline.",
+                "A burner and stock pot on a steel bench: cooks Raw Opium Gum with Acid into Base Powder. Runs on Gasoline.",
                 3, 2, BuildSoundType.Metal, () => Config.RefineryPrice.Value),
             new(Ids.PillPress, StationKind.PillPress, "Pill Press",
-                "Presses Base Powder and a filler (Paracetamol) into Percocet.",
-                2, 2, BuildSoundType.Metal, () => Config.PillPressPrice.Value),
+                "A benchtop lever press: stamps Base Powder and a filler (Paracetamol) into Percocet. Swappable dies and dyes.",
+                2, 1, BuildSoundType.Metal, () => Config.PillPressPrice.Value),
         };
 
         private static readonly Dictionary<string, FurnitureDefinition> Registered = new();

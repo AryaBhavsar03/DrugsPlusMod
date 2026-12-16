@@ -3,25 +3,28 @@
 Adds **Percocet** with its own production chain, unlocked in Suburbia through a new supplier, Walter Greene. Requires **S1API** (ifBars fork, 3.2.5+).
 
 ```
-Poppy Seed --(pot, ~36 h)--> Poppy Plant --(trimmers)--> Fresh Green Pods
-Curing & Scraping Table ($3,500): lance --> Scored Pods --(cure 4-6 h)--> Cured Pods --scrape--> Raw Opium Gum
-Refinery ($5,000):  Raw Opium Gum + Acid, fuelled by Gasoline --> Base Powder
-Pill Press ($2,500): Base Powder + Paracetamol --> Percocet --(packaging station)--> baggie / jar
+Poppy Seed --(pot, ~36 h)--> Poppy Plant: 8 pods (12 with PGR), snipped one by one with trimmers --> Fresh Green Pods
+Cutting Table ($3,500): lance each pod --> Scored Pods
+Drying Rack (the game's, $250): hang them 6 h, the latex darkens --> Dried Pods
+Cutting Table: scrape each pod, 4 pods --> 1 Raw Opium Gum
+Refinery ($5,000):  4 Raw Opium Gum + Acid, fuelled by Gasoline --> Base Powder
+Pill Press ($2,500): Base Powder + Paracetamol --> 4 Percocet --(packaging station)--> baggie / jar
 ```
 
-The lancing tool and flat scraper are part of the table; they are not separate items.
+The lancing tool and flat scraper are part of the Cutting Table; they are not separate items.
 
 ## Status
 
 | Phase | State |
 |---|---|
 | 0. S1API, project, feasibility spikes | **Done** (all checks pass in-game) |
-| 1. Items + Percocet product | **Done**: placeholder visuals; save/reload verified in-game |
-| 2. Poppy plant | **Done**: plants, grows, saves/reloads and harvests in real pots; placeholder visuals |
-| 3. Stations + minigames | **Done**: placement, screens, minigames and the full chain verified in-game; placeholder models; needs a hands-on playtest |
+| 1. Items + Percocet product | **Done**: save/reload verified in-game |
+| 2. Poppy plant | **Done**: plants, grows, saves/reloads and harvests in real pots |
+| 3. Stations | **Done**, then rebuilt in v2 (below) |
 | 4. Walter Greene (supplier) | **Done**: native supplier in Suburbia, shop, unlock and save/reload verified in-game |
-| 5. Models + icons | **Done**: 17 generated models and 6 icons in `drugsplus.bundle`, loaded and checked in-game (`docs/DrugsPlus-models.md`) |
-| 6. Polish + release | **Done**: press dies/dyes, station sounds, model wiring, release zip; needs a hands-on playtest |
+| 5. Models + icons | **Done**, then reworked in v2 |
+| 6. Polish + release | **Done**: press dies/dyes, station sounds, release zip |
+| **v2** native rework | **Done**: harvestable pods with PGR, drying on the game's rack, Cutting Table, game-style station screens and in-world interactions, stations built from the game's own parts and materials. Verified by the self-test; needs a hands-on playtest. |
 
 ## IDs (never change once published)
 
@@ -29,108 +32,90 @@ The lancing tool and flat scraper are part of the table; they are not separate i
 |---|---|
 | `drugsplus:opioid` | product kind (S1API `ProductKind`; native compatibility type = the reserved `Heroin` slot) |
 | `drugsplus:percocet` | the product (console alias `dp_percocet`) |
-| `dp_poppy_seed`, `dp_fresh_pods`, `dp_scored_pods`, `dp_cured_pods`, `dp_raw_opium_gum`, `dp_base_powder` | items (Phase 1/2) |
-| `dp_curing_table`, `dp_refinery`, `dp_pill_press` | stations (Phase 3) |
+| `dp_poppy_seed`, `dp_fresh_pods`, `dp_scored_pods`, `dp_cured_pods` (shown as **Dried Pods**), `dp_raw_opium_gum`, `dp_base_powder` | items |
+| `dp_curing_table` (shown as **Cutting Table**), `dp_refinery`, `dp_pill_press` | stations |
 
-Products and product kinds must be namespaced (`drugsplus:`), which is an S1API rule. Plain items use the `dp_` prefix.
+Products and product kinds must be namespaced (`drugsplus:`), which is an S1API rule. Plain items use the `dp_` prefix. Two IDs keep their pre-v2 names so existing saves keep working.
 
-## Game facts this design relies on (from the Phase 0 dump, game 0.4.7f12)
+## Game facts this design relies on (game 0.4.7f12)
 
+From the Phase 0 dump:
 - **Suburbia** unlocks at rank **Block Boss I**. Its customers include `karen_kennedy`, `harold_colt`, `jackie_stevenson`, `jack_knight`, `dennis_kennedy`, `carl_bundy`, `alison_knight`, `chris_sullivan`, `hank_stevenson` and `jeremy_wilkinson`.
-- **Suppliers** unlock by *recommendation* and connect to 2–4 customers in their region. For example, Salvador Moreno (Docks, sells `cocaseed`) connects to `javier_perez`, `mac_cooper` and `kelly_reynolds`. Walter will connect to 3 Suburbia customers.
-- **Oscar's Store** sells the game's production stations (Cauldron $3,000, Lab Oven $1,000, Chemistry Station $1,000, Drying Rack $250, Brick Press $800), plus `acid` ($40) and `gasoline`. The DrugsPlus stations are listed there.
-- **Gas-Mart** sells `paracetamol` ($3) and `gasoline` ($5).
-- **Coca chain, the balance reference:**
-  - `cocaseed` costs $150. The coca plant grows for 36 h and yields 12 `cocaleaf` (a quality item).
-  - The Cauldron takes 20 leaves + gasoline and makes 10 `cocainebase`; the Lab Oven turns that into `cocaine` (base price $80).
-- Customer preferences are stored per native drug type. Almost no customer has a `Heroin` entry yet, so DrugsPlus adds opioid affinities at load.
-- The phone's Product Manager needs S1API `ProductKindMetadata` (name, colour, icon, visibility) for a new kind. Without it, discovering Percocet logs a `NullReferenceException` in `ProductManagerApp.CreateEntry`. DrugsPlus registers an "Opioids" section, which fixes this.
-- Customer opioid affinities are derived from each NPC's ID, so they are identical on every load and every peer. The game does not save them, so DrugsPlus re-adds them on each load. Entries the game already defines are left alone.
-- Saving a save made with an older game version makes the game zip a backup into `Saves\<id>\Backups`. The test harness skips that (`SaveManager.CreateSaveBackup`), so test runs never write to the real Saves folder.
+- **Suppliers** unlock by *recommendation* and connect to 2–4 customers in their region.
+- **Oscar's Store** sells the game's production stations (Cauldron $3,000, Lab Oven $1,000, Chemistry Station $1,000, Drying Rack $250, Brick Press $800), plus `acid` ($40) and `gasoline`. The DrugsPlus stations are listed there. **Gas-Mart** sells `paracetamol` ($3) and `gasoline` ($5).
+- **Coca chain, the balance reference:** `cocaseed` $150, 36 h, 12 `cocaleaf`; the Cauldron turns 20 leaves + gasoline into 10 `cocainebase`, the Lab Oven turns that into `cocaine` ($80).
+- The phone's Product Manager needs S1API `ProductKindMetadata` for a new kind (DrugsPlus registers "Opioids"). Customer opioid affinities are derived from each NPC's ID and re-added on every load.
+- Saving a save made with an older game version zips a backup into `Saves\<id>\Backups`; the test harness skips that.
+
+From the v2 probe (`Run-SelfTest.ps1 -Suite probe`, `src/DrugsPlus/Dev/Probe.cs`):
+- **Plant harvesting:** the coca and weed prefabs carry one harvestable under **each growth site of the final stage** (coca 20 sites, weed 16). When a plant is fully grown the game switches on `BaseYieldQuantity × YieldMultiplier` random sites (`Plant.ActiveHarvestables` holds their indices) and hides the rest; the trimmers snip them one by one. **PGR** is the only yield additive: ×1.5 (Fertilizer +0.3 quality, Speed Grow +0.5 instant growth).
+- `CocaPlant.Harvestable` is a **shared prefab asset**. Editing it changes every coca plant; before v2 DrugsPlus did that by mistake and the game's own coca plants dropped Fresh Green Pods. The poppy now has its own copy (checked by the self-test, `coca.untouched`).
+- **Drying Rack:** each hanging batch is a `DryingOperation` (item ID, quantity, start quality, minutes). The rack adds one quality tier every **720 minutes** (`DryingRack.DRY_MINS_PER_TIER`), resetting the minutes; heaters speed it up to ×1.5. Its input takes what `ItemFilter_Dryable` admits: weed, coca leaves and shrooms. Hanging items are drawn from the item's `StoredItem` and its `HangingAlignment` point.
+- **Station screens** (`LabOvenCanvas`, `BrickPressCanvas`, `MixingStationInterface`): a shaded title and instructions, `ItemSlotUI` slots with labels, a red error line, a BEGIN button, and a cook-progress panel. Moving items is the game's `ItemUIManager` (drag, shift-click quick move). An `ItemSlot` without an owner works for this.
+- **Station parts:** the game's stations stand on a shared **2 × 1 m metal table** (top surface at y 0.97) with **0.47 × 0.57 m steel trays**, and **face +z**. Plain metals and plastics use "WorldspaceUV" materials (`metal_mediumlightgrey_mat`, `metal_mediumgrey_mat`, `metal_mediumdarkgrey_mat`, `metal light black`, `plastic white mat`) that texture by world position. The game's plants use flat, muted colours with smoothness 0.
+- **Grow pots:** the plant's origin sits 0.024 m below the soil surface (air pot and moisture-preserving pot alike), and the coca growth stage is scaled 1.2.
 
 ## How the poppy works
 
-- **Poppy Seed** (`dp_poppy_seed`) is a clone of the coca seed definition. **The poppy plant** is a clone of the coca plant prefab (`Growing/PoppyPlant.cs`). So planting, watering, growth, quality, trimmer harvesting, saving and **botanist employees** all run through the game's own pot code. In testing, a botanist harvested a ready poppy by himself.
-- The clone uses its own growth time and yield (from config), the harvest label "pods" and its own visuals. A Harmony postfix on `CocaPlant.GetHarvestedProduct` makes the harvest **Fresh Green Pods** at the plant's quality.
-- Visuals use the `DP_PoppyPlant_Stage1..4` models from `drugsplus.bundle` (sprout, leafy stalk, flowering, mature with pods). Without the bundle they fall back to tinted coca meshes with simple pods and flowers.
-- **Manual check:** harvest a mature poppy with trimmers yourself. The trimmer task can't be driven from code, so the automated test checks the harvest result instead.
+- **Poppy Seed** (`dp_poppy_seed`) is a clone of the coca seed definition and **the poppy plant** a clone of the coca plant prefab (`Growing/PoppyPlant.cs`). Planting, watering, growth, quality, additives, harvesting, saving and **botanist employees** all run through the game's own pot code.
+- **Pods you can count:** the final growth stage (`DP_PoppyPlant_Final`) has 16 growth sites, each carrying a harvestable **stalk with its pod** (`DP_PodHarvestable`, a copy of the coca harvestable that gives 1 Fresh Green Pod). The game shows exactly what the plant will give: **8 pods, 12 with PGR**. Snip each one with trimmers, like weed.
+- **Growth stages:** sprout → young plant with nodding buds → 8 tall stalks, 3 in flower → young green pods → the ripe plant.
+
+## Drying on the game's rack
+
+Scored Pods hang on the game's own **Drying Rack** (`Growing/DryingRackPatches.cs`):
+- The rack's filter admits Scored and Dried Pods.
+- After `DryingHours` (6 in-game hours, heaters count) the batch's item becomes **Dried Pods**: the latex has darkened. Take them down as usual.
+- Everything else is native: the rack's screen, botanists loading it, saving, and the quality tier per 12 hours if you leave them hanging, as with weed.
 
 ## How the stations work
 
-- **Buildables:** each station is a native buildable made with S1API's `FurnitureCreator` (`Stations/StationDefinitions.cs`), so placement, footprint, saving and multiplayer replication are the game's.
-  - **Footprints:** table 4x2, Refinery 3x2, Press 2x2 (0.5 m cells).
-  - **Where to buy:** Oscar's Store, locked until Suburbia's rank (Block Boss I).
-- **Behaviour:** `Stations/StationManager.cs` attaches to every placed or loaded station through `BuildEvents.OnBuildableItemInitialized`:
-  - the native "Use …" prompt, which also shows the status, e.g. "curing (2h 10m)"
-  - a station view: the camera moves to `Anchor_Camera`, the cursor is freed, and movement and the hotbar are disabled (Esc or right-click leaves)
-  - the station screen (`StationScreen.cs`) and its minigames (`Minigames.cs`)
-- **Inventory:** stations take inputs straight from the hotbar and give outputs back. Output that doesn't fit waits on the station ("Collect"). Quality is the count-weighted average of the inputs and carries through to the pills.
-- **Saving:** state (stage, count, quality, finish time) is saved per station GUID through an S1API `Saveable` (`StationSave.cs`). Timers use absolute in-game minutes, so they survive sleeping and time skips.
-- **Pickup:** a station with contents can't be picked up.
+All three are built and behave like the game's own stations:
+- **Built from the game's parts** (`Stations/StationModels.cs`, `GameParts.cs`): the game's metal table narrowed to the station's size, the game's steel tray, and the station's own parts on top (`DP_CuttingTable`, `DP_Refinery`, `DP_PillPress` in the bundle). Our metals and plastics are swapped for the game's materials (`Content/GameMaterials.cs`).
+- **Buildables:** native, made with S1API's `FurnitureCreator`. Footprints are Cutting Table 3×1, Refinery 3×2 and Pill Press 2×1 (0.5 m cells). They're sold at Oscar's Store, locked until Suburbia's rank.
+- **Using one** (`StationManager.cs`): the native "Use …" prompt. The camera moves to the station and the hotbar shows. The **station screen is a copy of the game's own** (`NativeStationUI.cs`): drag items into its slots, shift-click to quick-move, take outputs out the same way. Esc leaves.
+- **Contents** are real item slots (`StationSlots.cs`), saved per station GUID (`StationSave.cs`). They show on the bench even when nobody is using the station: pods in the trays, gum in the dish, bottles and cans, bags and pills.
+- A station with contents can't be picked up.
 
-| Station | Flow |
+| Station | How it works |
 |---|---|
-| Curing & Scraping Table | **Load pods.** It takes the most advanced pods you carry: cured, then scored, then fresh. **Lance** (drag a cut down each pod), then **cure** for 4–6 h, then **scrape** (drag along the gum line; precision gives ×1 to ×1.5 gum). "Take pods back" returns them as the item for their current stage. |
-| Refinery | Needs 4 gum + 1 acid + 1 gasoline. The **temperature** minigame comes first, then the inputs are taken and it cooks for 120 min, then **Collect**. A steady temperature gives the full batch; a poor run gives half. |
-| Pill Press | **Pull the lever** all the way down. Each pull uses 1 Base Powder + 1 Paracetamol and makes 4 Percocet. The first press discovers Percocet and lists it for sale. **Stamp die** (Plain, DP, Star, Leaf) and **dye** (White, Pale blue, Yellow, Pink) are cosmetic and saved per press: they show on the preview pill and the tray of pressed pills. |
+| **Cutting Table** | Put Fresh **or** Dried Pods in the input (left tray). The tool in the middle switches by itself. **Click a pod**: the lancing tool scores it and it moves to the output (right tray) as Scored Pods, or the scraper takes the dark gum off and the husk goes. Every 4 scraped pods finish a Raw Opium Gum; the lump grows on the right tray meanwhile. The output holds one kind at a time ("Take the … out of the output first"). |
+| **Refinery** | Load 4 Raw Opium Gum, Acid and Gasoline, press **BEGIN**, then at the bench: click the gum into the pot, click the acid to pour it, click the gasoline to fill the burner, and **hold the burner knob** to keep the gauge needle in the green for 6 s (holding it there gives the full 4 Base Powder; a poor run gives half). It then cooks for 120 in-game minutes: flame, a countdown on its timer and the game's cook-progress panel. The powder lands in the output, even if you walk away. |
+| **Pill Press** | Load Base Powder and Paracetamol; the hopper fills. **Drag the lever down**: the ram follows and at the bottom it stamps 4 pills (1 powder + 1 paracetamol) in the chosen **dye**, which slide into the output tray. The first press discovers Percocet. **DIE** (Plain, DP, Star, Leaf) and **DYE** (White, Pale blue, Yellow, Pink) are cosmetic and saved per press. |
 
-**Sounds** (`StationSounds.cs`) are borrowed from the game's own stations and play through the game's mixer, so the volume settings apply:
-- the Brick Press slam on each lever pull
-- the Lab Oven button on load, lance, scrape, start and collect
-- the Lab Oven ding when curing or refining finishes near you
-
-**Hands-on checklist** (the automated test drives the logic and screens, not the mouse):
-1. Buy each station at Oscar's Store, or use `give dp_curing_table 1`, `give dp_refinery 1`, `give dp_pill_press 1`. Place them.
-2. Look at each one, check the "Use …" prompt appears, and press E.
-3. Play every minigame with the mouse.
-4. Check that Esc and right-click leave cleanly, without the pause menu opening.
-5. Try to pick up a station that still has contents.
+**Sounds** (`StationSounds.cs`) are the game's own, played through its mixer: the trimmers' snip for lancing and scraping, the Lab Oven button and ding, and the Brick Press slam.
 
 ## Walter Greene (supplier)
 
 `Npcs/WalterGreene.cs` is an S1API custom NPC with `IsSupplier`. S1API builds the game's own supplier systems around him: meetups, dead drops, debt, a phone shop and a delivery vehicle.
 
 - **Identity:** `walter_greene` (permanent; the supplier's saved stash and shop are derived from it). Region Suburbia, "Timid" voice at a lower pitch.
-- **Look:** a retired florist, with grey receding hair, small round glasses, grey moustache, green flannel shirt, brown open vest, green apron and khaki trousers.
-- **Phone portrait:** `Assets/Portraits/walter_greene.png`, embedded and set with `WithIcon`. S1API's generated portrait misses clothing on this game version.
+- **Look:** a retired florist, with grey receding hair, small round glasses, grey moustache, green flannel shirt, brown open vest, green apron and khaki trousers. **Phone portrait:** `Assets/Portraits/walter_greene.png`.
 - **Shop:** Poppy Seeds ($120 each). Order limits $360–$3,600.
-- **Unlock:** by **recommendation**, like the game's suppliers. He is connected to `karen_kennedy`, `harold_colt` and `jackie_stevenson`, so he can only be reached once Suburbia is unlocked (Block Boss I). The recommending customer texts: "You should meet my neighbour Walter Greene. Retired florist, grows these lovely 'ornamental' poppies…"
-- **Between meetups:** like the native suppliers he stays hidden, parked at their holding spot (68.1, 0, -182.4). For a meetup the game warps him to a supplier stand point.
+- **Unlock:** by **recommendation** from `karen_kennedy`, `harold_colt` or `jackie_stevenson`, so only once Suburbia is unlocked. Customers can recommend from a normalized relationship of **0.50**; a supplier recommendation is guaranteed at **0.60**.
+- **Between meetups** he stays hidden at the native suppliers' holding spot (68.1, 0, -182.4).
 
-**Hands-on checklist:**
-1. On a save before Suburbia, check Walter can't be contacted.
-2. Reach Suburbia and build relationships with Karen Kennedy, Harold Colt or Jackie Stevenson until one recommends him.
-3. Order seeds by dead drop and by meetup.
-4. Check his portrait in the phone.
+**Known minor issue:** quitting the game straight from inside a save, with Walter unlocked, sometimes logs three `NullReferenceException`s in `LandVehicle.SetVisible` (the supplier vehicle torn down during app exit). Leaving through the main menu is clean, and play is unaffected.
 
-The test unlocks Walter exactly as play does, through Karen Kennedy's `Customer.RecommendSupplier`. In the game, customers can recommend once your relationship is at least **0.50** (normalized), and a supplier recommendation is guaranteed at **0.60**. The game triggers it after a well-received deal.
+## Balance (MelonPreferences, `[DrugsPlus]`)
 
-**Known minor issue:** shutting the game down straight from inside a save, with Walter unlocked, sometimes logs three `NullReferenceException`s in `LandVehicle.SetVisible`. That looks like the S1API supplier delivery vehicle being torn down during app exit. Leaving through the main menu is clean (tested with `Run-SelfTest.ps1 -ExitToMenu`), and play is unaffected.
-
-## Starting balance (tunable; Phase 1 moves these into MelonPreferences)
-
-These are aimed at roughly the coca chain's value per seed, about $450–500:
+Aimed at roughly the coca chain's value per seed:
 
 | Step | Value |
 |---|---|
 | Poppy Seed | $120 (Walter) |
-| Plant | ~36 h, 8 Fresh Green Pods |
-| Table | 10 pods per batch, cure 4–6 h. Scraping: 4 cured pods give 1 gum, up to ×1.5 with precise scraping. |
-| Refinery | 4 gum + 1 acid + 1 gasoline (fuel) give 4 Base Powder |
+| Plant | ~36 h, 8 Fresh Green Pods (12 with PGR) |
+| Cutting Table | 1 pod per click. Scraping: 4 Dried Pods give 1 gum (`CuredPodsPerGum`). |
+| Drying Rack | 6 in-game hours (`DryingHours`) |
+| Refinery | 4 gum + 1 acid + 1 gasoline (fuel) give 4 Base Powder in 120 min |
 | Pill Press | 1 powder + 1 paracetamol give 4 pills |
 | Percocet | base price $60 per pill, addictiveness 0.35 |
 
-That works out to about 8 pills per seed. The plan's first guess of a $35 seed was far below the coca chain's value per seed, so it is raised here.
+That works out to about 8 pills per seed (12 with PGR).
 
-## Models (Phase 5) and how they plug in
+## Models
 
-The models are generated by Blender scripts and built into `src/DrugsPlus/Assets/drugsplus.bundle`, which is embedded on the next build; `docs/DrugsPlus-models.md` covers the pipeline, the models and their anchors. With the bundle present:
-- the poppy plant uses `DP_PoppyPlant_Stage1..4` (`Growing/PoppyPlant.cs`)
-- the stations use `DP_CuringTable`, `DP_Refinery` and `DP_PillPress`, keeping their `Anchor_*` points (`Stations/StationModels.cs`)
-- the six chain items get their `DP_*_Icon` sprites (`Content/ModVisuals.cs`)
-- Percocet uses `DP_PercPillPile` loose, held and inside baggies and jars, with a generated icon (`Content/ModVisuals.cs`)
-
-Without the bundle every one of these keeps its placeholder. The pod, gum and powder world models still use coca leaf and cocaine base meshes; only their icons change.
+Generated by Blender scripts into `src/DrugsPlus/Assets/drugsplus.bundle`; see `docs/DrugsPlus-models.md` for the pipeline, the models, the game parts the stations use, and every anchor.
 
 ## Release
 
@@ -138,19 +123,27 @@ Without the bundle every one of these keeps its placeholder. The pod, gum and po
 .\tools\Package-Mod.ps1 -Mod DrugsPlus
 ```
 
-This builds a Release DLL without deploying it and writes `dist/DrugsPlus-<version>.zip`, containing `Mods/DrugsPlus.dll`, `README.md` (from `src/DrugsPlus/RELEASE.md`) and `CHANGELOG.md`. Players unzip it into the game folder.
+This builds a Release DLL without deploying it and writes `dist/DrugsPlus-<version>.zip`, containing `Mods/DrugsPlus.dll`, `README.md` (from `src/DrugsPlus/RELEASE.md`) and `CHANGELOG.md`.
 
 ## Testing
 
-Automated in-game tests run against the test copy **"Pirates 2"** (`Documents\Schedule I test saves\Pirates 2`, a copy of slot 5). That copy is loaded by path, so the game's real save slots are never involved:
+Automated in-game tests run against the test copy **"Pirates 2"** (`Documents\Schedule I test saves\Pirates 2`). That copy is loaded by path, so the game's real save slots are never involved:
 
 ```powershell
-.\tools\Run-SelfTest.ps1 -Mod DrugsPlus            # one launch, never saves
-.\tools\Run-SelfTest.ps1 -Mod DrugsPlus -Stages 2  # saves the test copy in stage 1, verifies after reload in stage 2
+.\tools\Run-SelfTest.ps1 -Mod DrugsPlus                     # one launch, never saves
+.\tools\Run-SelfTest.ps1 -Mod DrugsPlus -Stages 2           # saves the test copy in stage 1, verifies after reload in stage 2
+.\tools\Run-SelfTest.ps1 -Mod DrugsPlus -Suite probe        # dumps of the game systems DrugsPlus builds on (probe-rack, probe-parts, ...)
 ```
 
-- The tests themselves are in `src/DrugsPlus/Dev/SelfTests.cs`.
-- Output (results, screenshots, data dumps, MelonLoader log) goes to `test-output/DrugsPlus/<timestamp>/`.
+- The tests are in `src/DrugsPlus/Dev/` (`SelfTests.cs` runs them). They drive the stations the way a player does: slots filled, pods clicked, bench steps, lever pulls.
+- Output (results, screenshots, dumps, MelonLoader log) goes to `test-output/DrugsPlus/<timestamp>/`.
 - Single-stage runs block saving. Multi-stage runs (test copies only) restore the copy afterwards, and every run reports anything added to the real Saves folder.
 
-For manual testing, enable the console and use `give dp_percocet 5`, `give dp_test_bench 1` and so on.
+**Hands-on checklist** (things only a person can check):
+1. Snip a ripe poppy's pods with trimmers; try one with PGR applied.
+2. At the Cutting Table, drag pods in from the hotbar, click-lance them, take the Scored Pods out.
+3. Hang them on a Drying Rack; wait (or sleep) 6 h; take down Dried Pods.
+4. Click-scrape them; watch the lump grow into a gum.
+5. Refinery: load, BEGIN, click the gum, acid and gasoline, hold the knob; come back when it's done.
+6. Pill Press: load, change die and dye, drag the lever.
+7. Esc leaves every station cleanly; a station with contents can't be picked up.

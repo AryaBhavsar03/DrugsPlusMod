@@ -22,10 +22,11 @@ def _pod_radius_at(z):
 
 
 def add_pod(b, m, height, state="fresh", segments=8, cuts=4):
-    """A poppy pod standing on m's origin along local +Z. state: fresh | scored | cured."""
+    """A poppy pod standing on m's origin along local +Z. state: fresh | scored | cured | husk (scraped clean)."""
     s = m @ Matrix.Scale(height, 4)
     phase = 0.0
-    b.lathe(POD_PROFILE, s, "DP_PodCured" if state == "cured" else "DP_Pod", segments=segments, smooth=60,
+    body = {"cured": "DP_PodCured", "husk": "DP_PodHusk"}.get(state, "DP_Pod")
+    b.lathe(POD_PROFILE, s, body, segments=segments, smooth=60,
             phase=phase)
 
     # Stigmatic crown: a low star-shaped disc with 8 rays and a small knob.
@@ -44,7 +45,7 @@ def add_pod(b, m, height, state="fresh", segments=8, cuts=4):
 
     if state == "fresh":
         return
-    streak_mat = "DP_Latex" if state == "scored" else "DP_GumCured"
+    streak_mat = {"scored": "DP_Latex", "husk": "DP_PodScraped"}.get(state, "DP_GumCured")
     facet = math.cos(math.pi / segments)
     for k in range(cuts):
         theta = phase + (k * segments // cuts + 0.5) * 2 * math.pi / segments
@@ -59,6 +60,8 @@ def add_pod(b, m, height, state="fresh", segments=8, cuts=4):
             if i:
                 faces.append((2 * i - 2, 2 * i - 1, 2 * i + 1, 2 * i))
         b.sheet(verts, faces, s, streak_mat, smooth=60, double_sided=False)
+        if state == "husk":
+            continue  # scraped clean: only the pale cut lines are left
         # Beads of latex (scored) or blobs of hardened gum (cured) along the cut.
         for z, size in ((0.50, 1.0), (0.70, 0.8)) if state == "scored" else ((0.46, 1.0), (0.66, 0.9)):
             p = radial * (_pod_radius_at(z) * facet + 0.03) + Vector((0.0, 0.0, z))

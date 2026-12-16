@@ -31,8 +31,20 @@ namespace DrugsPlus.Dev
                 ctx.Check("plant.settings",
                     plant.GrowthTime == Config.PlantGrowthHours.Value && plant.BaseYieldQuantity == Config.PodsPerPlant.Value && plant.HarvestTarget == "pods",
                     $"growth={plant.GrowthTime}h yield={plant.BaseYieldQuantity} target='{plant.HarvestTarget}'");
+                ctx.Check("plant.sites", plant.FinalGrowthStage?.GrowthSites != null && plant.FinalGrowthStage.GrowthSites.Length >= 12,
+                    $"{plant.FinalGrowthStage?.GrowthSites?.Length} pod sites on '{plant.FinalGrowthStage?.name}'");
             }
+
+            // The poppy must use its own harvestable: the game's coca plants keep dropping coca leaves.
+            var cocaPlant = Registry.GetItem(Ids.Game.CocaSeed)?.TryCast<SeedDefinition>()?.PlantPrefab?.TryCast<CocaPlant>();
+            ctx.Check("coca.untouched", cocaPlant?.Harvestable?.Product?.ID == Ids.Game.CocaLeaf,
+                $"coca harvestable gives '{cocaPlant?.Harvestable?.Product?.ID}'");
         }
+
+        /// <summary>The harvestable pods the game hung on the plant (one per active growth site).</summary>
+        private static int VisiblePods(Pot pot) =>
+            pot.Plant?.FinalGrowthStage?.GrowthSites?.Count(site => site != null && site.gameObject.activeSelf &&
+                                                                   site.GetComponentInChildren<PlantHarvestable>() != null) ?? 0;
 
         /// <summary>Stage 1, part 1: plant and half-grow. Returns the pot through <paramref name="potOut"/>.</summary>
         public static IEnumerator PlantHalfGrown(HarnessContext ctx, Pot[] potOut)
@@ -92,9 +104,45 @@ namespace DrugsPlus.Dev
                 coca?.Harvestable?.Product != null ? coca.Harvestable.Product.ID : "none");
 
             var podCount = Config.PodsPerPlant.Value;
+            ctx.Check("pot.pods", pot.Plant.ActiveHarvestables.Count == podCount && VisiblePods(pot) == podCount,
+                $"{pot.Plant.ActiveHarvestables.Count} active, {VisiblePods(pot)} pods shown (expected {podCount})");
+            var pod = pot.Plant.FinalGrowthStage.GrowthSites.FirstOrDefault(s => s != null && s.gameObject.activeInHierarchy)?.GetComponentInChildren<PlantHarvestable>();
+            ctx.Check("pod.harvestable", pod != null && pod.Product?.ID == Ids.FreshPods && pod.ProductQuantity == 1 && pod.GetComponentInChildren<Collider>() != null &&
+                                         pod.transform.localScale == Vector3.one,
+                pod != null ? $"'{pod.name}' gives {pod.ProductQuantity}x {pod.Product?.ID}, scale {pod.transform.localScale}" : "no pod");
+
             var harvest = pot.Plant.GetHarvestedProduct(podCount);
             ctx.Check("harvest.product", harvest != null && harvest.ID == Ids.FreshPods && harvest.Quantity == podCount,
                 harvest != null ? $"{harvest.Quantity}x {harvest.ID} quality={harvest.TryCast<QualityItemInstance>()?.Quality}" : "null");
+
+            yield return WithPgr(ctx, pot);
+        }
+
+        /// <summary>PGR multiplies the yield natively (x1.5): the plant must show the extra pods.</summary>
+        private static IEnumerator WithPgr(HarnessContext ctx, Pot used)
+        {
+            var empty = Object.FindObjectsOfType<Pot>().Where(p => p != null && p != used && !p.ContainsGrowable() && p.NPCUserObject == null).ToArray();
+            // Same room as the first pot: pots in other properties may not be rendered at all.
+            var pot = empty.FirstOrDefault(p => p.OwnerGrid == used.OwnerGrid && p.potConfiguration?.AssignedBotanist?.SelectedNPC == null)
+                      ?? empty.FirstOrDefault(p => p.OwnerGrid == used.OwnerGrid) ?? empty.FirstOrDefault();
+            if (!ctx.Check("pgr.pot", pot != null, pot != null ? pot.name : "no second empty pot"))
+                yield break;
+
+            pot.SetSoilData_Server("soil", pot.SoilCapacity, 3);
+            pot.SetMoistureData_Server(pot.MoistureCapacity);
+            yield return new WaitForSeconds(0.3f);
+            pot.PlantSeed_Server(Ids.PoppySeed, 0f);
+            yield return new WaitForSeconds(1f);
+            pot.ApplyAdditive_Server("pgr");
+            yield return new WaitForSeconds(0.5f);
+            pot.SetGrowthProgress_Server(1f);
+            yield return new WaitForSeconds(1.5f);
+
+            var plant = pot.Plant;
+            var expected = plant != null ? Mathf.RoundToInt(plant.BaseYieldQuantity * plant.YieldMultiplier) : -1;
+            ctx.Check("pgr.pods", plant != null && plant.YieldMultiplier > 1f && plant.ActiveHarvestables.Count == expected && VisiblePods(pot) == expected,
+                plant != null ? $"x{plant.YieldMultiplier}: {plant.ActiveHarvestables.Count} active, {VisiblePods(pot)} pods shown (expected {expected})" : "no plant");
+            yield return Frame(ctx, pot, "11b_poppy_pgr");
         }
 
         /// <summary>Stage 2: the half-grown poppy must have been restored from the save.</summary>
@@ -103,7 +151,9 @@ namespace DrugsPlus.Dev
             var pot = Object.FindObjectsOfType<Pot>().FirstOrDefault(p => p != null && PoppyPlant.IsPoppy(p.Plant));
             ctx.Check("reload.poppy", pot != null, pot != null ? $"progress {pot.GetGrowthProgressNormalized():0.00}" : "no pot with a poppy");
             if (pot != null)
-                ctx.Check("reload.progress", Mathf.Abs(pot.GetGrowthProgressNormalized() - SavedProgress) < 0.05f);
+                // It keeps growing in game time until stage 1 saves (later than it was planted), so allow some growth.
+                ctx.Check("reload.progress", pot.GetGrowthProgressNormalized() >= SavedProgress - 0.01f && pot.GetGrowthProgressNormalized() < SavedProgress + 0.25f,
+                    $"{pot.GetGrowthProgressNormalized():0.00} (planted at {SavedProgress:0.00})");
         }
 
         private static IEnumerator Frame(HarnessContext ctx, Pot pot, string name)
@@ -142,7 +192,7 @@ namespace DrugsPlus.Dev
                 return;
             var potY = pot.transform.position.y;
             var visual = plant.GetComponentsInChildren<Transform>(true)
-                .FirstOrDefault(t => t.name.StartsWith("DP_PoppyPlant_Stage") && t.gameObject.activeInHierarchy);
+                .FirstOrDefault(t => t.name.StartsWith("DP_PoppyPlant_") && t.gameObject.activeInHierarchy);
             var others = pot.GetComponentsInChildren<Renderer>(true)
                 .Where(r => r.enabled && r.gameObject.activeInHierarchy && !r.transform.IsChildOf(plant.transform))
                 .Select(r => $"{r.name} top {r.bounds.max.y - potY:0.000}");

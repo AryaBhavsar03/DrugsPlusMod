@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -103,7 +103,7 @@ namespace Schedule1Mods.Shared
 
             if (target == null)
             {
-                Finish(new HarnessContext(_settings.OutDir, _log, _settings.Stage, false),
+                Finish(new HarnessContext(_settings.OutDir, _log, _settings.Stage, false, _settings.Suite),
                     $"Save not found (slot {_settings.Slot}, path '{_settings.SavePath}').");
                 yield break;
             }
@@ -118,7 +118,7 @@ namespace Schedule1Mods.Shared
                 yield return new WaitForSeconds(0.5f);
             yield return new WaitForSeconds(_settings.SettleSeconds);
 
-            var context = new HarnessContext(_settings.OutDir, _log, _settings.Stage, _settings.AllowSave);
+            var context = new HarnessContext(_settings.OutDir, _log, _settings.Stage, _settings.AllowSave, _settings.Suite);
             _log.Msg($"[SelfTest] Game loaded; running tests (stage {_settings.Stage}).");
 
             // Run nested test steps (yield return SomeStep()) inline, so an exception anywhere is recorded as a FAIL
@@ -161,7 +161,7 @@ namespace Schedule1Mods.Shared
         {
             yield return new WaitForSeconds(_settings.MaxSeconds);
             if (Active)
-                Finish(new HarnessContext(_settings.OutDir, _log, _settings.Stage, false), $"Timed out after {_settings.MaxSeconds}s.");
+                Finish(new HarnessContext(_settings.OutDir, _log, _settings.Stage, false, _settings.Suite), $"Timed out after {_settings.MaxSeconds}s.");
         }
 
         private static void Finish(HarnessContext context, string failure)
@@ -216,6 +216,8 @@ namespace Schedule1Mods.Shared
             public string SavePath { get; set; }
             public string OutDir { get; set; }
             public int Stage { get; set; } = 1;
+            /// <summary>Which tests to run: "full" (default) or a mod-defined suite such as "probe".</summary>
+            public string Suite { get; set; } = "full";
             /// <summary>Only ever set by the runner for disposable test copies (multi-stage save/load tests).</summary>
             public bool AllowSave { get; set; }
             public bool QuitWhenDone { get; set; } = true;
@@ -265,8 +267,9 @@ namespace Schedule1Mods.Shared
     {
         private readonly MelonLogger.Instance _log;
 
-        public HarnessContext(string outDir, MelonLogger.Instance log, int stage, bool allowSave)
+        public HarnessContext(string outDir, MelonLogger.Instance log, int stage, bool allowSave, string suite = "full")
         {
+            Suite = string.IsNullOrEmpty(suite) ? "full" : suite;
             OutDir = outDir;
             _log = log;
             Stage = stage;
@@ -277,6 +280,9 @@ namespace Schedule1Mods.Shared
 
         /// <summary>1 for the first launch; multi-stage runs (save in stage 1, verify in stage 2) count up.</summary>
         public int Stage { get; }
+
+        /// <summary>The suite the runner asked for (Run-SelfTest.ps1 -Suite): "full" unless the mod defines others.</summary>
+        public string Suite { get; }
 
         /// <summary>True only in multi-stage runs on a disposable test copy.</summary>
         public bool AllowSave { get; }

@@ -1,4 +1,4 @@
-﻿using DrugsPlus;
+using DrugsPlus;
 using DrugsPlus.Content;
 using DrugsPlus.Dev;
 using DrugsPlus.Growing;
@@ -14,13 +14,13 @@ using Schedule1Mods.Shared;
 namespace DrugsPlus
 {
     /// <summary>
-    /// DrugsPlus: adds Percocet and its production chain (poppies, Curing &amp; Scraping Table,
+    /// DrugsPlus: adds Percocet and its production chain (poppies, Cutting Table, the game's drying rack,
     /// Refinery, Pill Press) unlocked in Suburbia through a new supplier. Requires S1API.
     /// </summary>
     public sealed class Core : MelonMod
     {
         public const string ModName = "DrugsPlus";
-        public const string ModVersion = "0.1.0";
+        public const string ModVersion = "0.2.0";
         public const string ModAuthor = "Aryab";
 
         public override void OnInitializeMelon()

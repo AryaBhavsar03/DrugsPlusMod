@@ -30,7 +30,7 @@ namespace DrugsPlus.Dev
         private sealed class Shared
         {
             public string TableGuid { get; set; }
-            public long TableFinishAt { get; set; }
+            public int TableProgress { get; set; }
             public int TableCount { get; set; }
         }
 
@@ -52,7 +52,7 @@ namespace DrugsPlus.Dev
             }
         }
 
-        /// <summary>Stage 1: place, open screens, run the chain, and leave a curing batch for stage 2.</summary>
+        /// <summary>Stage 1: place the stations, open their screens and run the chain; the Cutting Table keeps contents for stage 2.</summary>
         public static IEnumerator Run(HarnessContext ctx)
         {
             var grid = Object.FindObjectsOfType<Pot>().FirstOrDefault(p => p?.OwnerGrid != null)?.OwnerGrid;
@@ -61,7 +61,7 @@ namespace DrugsPlus.Dev
 
             var reserved = new HashSet<(int, int)>();
             var placed = new Dictionary<StationKind, StationManager.Runtime>();
-            foreach (var (id, kind, w, d) in new[] { (Ids.CuringTable, StationKind.CuringTable, 4, 2), (Ids.Refinery, StationKind.Refinery, 3, 2), (Ids.PillPress, StationKind.PillPress, 2, 2) })
+            foreach (var (id, kind, w, d) in new[] { (Ids.CuringTable, StationKind.CuringTable, 3, 1), (Ids.Refinery, StationKind.Refinery, 3, 2), (Ids.PillPress, StationKind.PillPress, 2, 1) })
             {
                 var origin = FindFreeOrigin(grid, w, d, reserved);
                 if (!ctx.Check($"place.{id}.space", origin.HasValue, origin.HasValue ? $"origin {origin.Value}" : "no free space"))
@@ -85,120 +85,183 @@ namespace DrugsPlus.Dev
             }
 
             if (placed.TryGetValue(StationKind.CuringTable, out var table))
-                yield return CuringTable(ctx, table);
+                yield return CuttingTable(ctx, table);
             if (placed.TryGetValue(StationKind.Refinery, out var refinery))
                 yield return Refinery(ctx, refinery);
             if (placed.TryGetValue(StationKind.PillPress, out var press))
                 yield return PillPress(ctx, press);
-
-            if (table != null)
-            {
-                // Leave a second batch curing, to check it survives the save.
-                Console.SubmitCommand($"give {Ids.FreshPods} 10");
-                yield return new WaitForSeconds(0.5f);
-                var state = table.State;
-                CuringTableLogic.Load(state, table.Guid);
-                CuringTableLogic.CompleteLancing(state, table.Guid, 1f);
-                ctx.Check("table.curing.saved", state.Stage == TableStage.Curing, CuringTableLogic.Status(state));
-                File.WriteAllText(SharedFile(ctx), JsonSerializer.Serialize(new Shared { TableGuid = table.Guid, TableFinishAt = state.FinishAt, TableCount = state.Count }));
-
-                var buildable = table.Root.GetComponent<BuildableItem>();
-                ctx.Check("table.nopickup", buildable != null && !buildable.CanBeDestroyed(out var reason), "a station with contents can't be picked up");
-            }
         }
 
-        private static IEnumerator CuringTable(HarnessContext ctx, StationManager.Runtime table)
+        /// <summary>
+        /// Cutting Table, the way a player uses it: open it, drag pods into the input slot, click pods. Leaves the
+        /// table holding pods, a gum and a half-scraped lump, to check after the reload.
+        /// </summary>
+        private static IEnumerator CuttingTable(HarnessContext ctx, StationManager.Runtime table)
         {
-            var state = table.State;
-            Console.SubmitCommand($"give {Ids.FreshPods} 10");
-            yield return new WaitForSeconds(0.5f);
-
-            ctx.Check("table.load", CuringTableLogic.Load(state, table.Guid) && state.Stage == TableStage.NeedsLancing && state.Count == 10,
-                CuringTableLogic.Status(state));
-
-            // Screenshot of the lancing minigame in the station view
             StationManager.Enter(table);
+            yield return new WaitForSeconds(1.2f);
+            var controller = StationManager.Controller as CuttingTableController;
+            if (!ctx.Check("table.open", controller?.Slots != null, controller != null ? "game-style screen with 2 slots" : "no Cutting Table controller"))
+            {
+                StationManager.Exit();
+                yield break;
+            }
+            ctx.Check("table.ui", GameObject.Find("DrugsPlusStationInterface") != null, "copied Lab Oven interface present");
+            var slots = controller.Slots;
+            var state = table.State;
+            const int input = CuttingTableController.Input, output = CuttingTableController.Output;
+
+            ctx.Check("table.filter", !slots[input].DoesItemMatchHardFilters(StationSlots.Instance(Ids.ScoredPods, 1, EQuality.Standard)) &&
+                                      slots[input].DoesItemMatchHardFilters(StationSlots.Instance(Ids.FreshPods, 1, EQuality.Standard)),
+                "input takes Fresh/Dried Pods only (Scored Pods go on the drying rack)");
+
+            // Lance three fresh pods.
+            slots[input].SetStoredItem(StationSlots.Instance(Ids.FreshPods, 6, EQuality.Standard), false);
             yield return new WaitForSeconds(0.8f);
-            StationManager.DebugStartMinigame(new LanceMinigame(state.Count));
-            yield return ctx.Screenshot("20_table_lance");
+            yield return ctx.Screenshot("20_table_fresh");
+            for (var i = 0; i < 3; i++)
+            {
+                controller.Work();
+                if (i == 0)
+                {
+                    yield return new WaitForSeconds(0.35f);
+                    yield return ctx.Screenshot("20b_table_lancing");
+                }
+                yield return WaitIdle(controller);
+            }
+            ctx.Check("table.lance", slots.Quantity(input) == 3 && slots.Id(output) == Ids.ScoredPods && slots.Quantity(output) == 3,
+                $"input {slots.Quantity(input)}x {slots.Id(input)}, output {slots.Quantity(output)}x {slots.Id(output)}");
+            yield return ctx.Screenshot("21_table_lanced");
+
+            // Scrape five dried pods: four make one gum, the fifth starts the next lump.
+            slots[output].ClearStoredInstance(false);
+            slots[input].ClearStoredInstance(false);
+            slots[input].SetStoredItem(StationSlots.Instance(Ids.CuredPods, 6, EQuality.Premium), false);
+            yield return new WaitForSeconds(0.8f);
+            for (var i = 0; i < 5; i++)
+            {
+                controller.Work();
+                if (i == 1)
+                {
+                    yield return new WaitForSeconds(0.45f);
+                    yield return ctx.Screenshot("22b_table_scraping");
+                }
+                yield return WaitIdle(controller);
+            }
+            ctx.Check("table.scrape", slots.Id(output) == Ids.RawOpiumGum && slots.Quantity(output) == 1 && slots.Quality(output) == EQuality.Premium &&
+                                      state.Progress == 1 && slots.Quantity(input) == 1,
+                $"output {slots.Quantity(output)}x {slots.Id(output)} ({slots.Quality(output)}), lump {state.Progress}/{Config.CuredPodsPerGum.Value}, input {slots.Quantity(input)}");
+            yield return ctx.Screenshot("22_table_scraped");
+
+            // Fresh pods can't be lanced into an output full of gum.
+            slots[input].ClearStoredInstance(false);
+            slots[input].SetStoredItem(StationSlots.Instance(Ids.FreshPods, 2, EQuality.Standard), false);
+            yield return new WaitForSeconds(0.3f);
+            ctx.Check("table.blocked", controller.Problem()?.StartsWith("Take the") == true && !controller.Work(), controller.Problem() ?? "no problem reported");
             StationManager.Exit();
             yield return new WaitForSeconds(0.5f);
 
-            var now = GameClock.Now;
-            CuringTableLogic.CompleteLancing(state, table.Guid, 1f);
-            var cureMinutes = state.FinishAt - now;
-            ctx.Check("table.curing", state.Stage == TableStage.Curing &&
-                                      cureMinutes >= Config.CureMinHours.Value * 60 - 1 && cureMinutes <= Config.CureMaxHours.Value * 60 + 1,
-                $"cures in {cureMinutes} min");
-
-            state.FinishAt = GameClock.Now; // fast-forward
-            CuringTableLogic.Tick(state);
-            ctx.Check("table.cured", state.Stage == TableStage.NeedsScraping);
-
-            var gumBefore = InventoryOps.Count(Ids.RawOpiumGum);
-            var expected = CuringTableLogic.GumFor(10, 1f);
-            var gum = CuringTableLogic.CompleteScraping(state, 1f);
-            var gumAfter = InventoryOps.Count(Ids.RawOpiumGum);
-            ctx.Check("table.scrape", gum == expected && gumAfter - gumBefore == expected && state.Stage == TableStage.Empty,
-                $"{gum} gum from 10 pods at 100% precision ({gumBefore} -> {gumAfter})");
+            ctx.Check("table.saved", state.Slot(input).Id == Ids.FreshPods && state.Slot(input).Quantity == 2 && state.Slot(output).Id == Ids.RawOpiumGum,
+                $"input {state.Slot(input).Quantity}x {state.Slot(input).Id}, output {state.Slot(output).Quantity}x {state.Slot(output).Id}, lump {state.Progress}");
+            ctx.Check("table.visible", StationModels.Find(table.Root.transform, "DP_TrayContents")?.childCount >= 3, "pods, gum and lump shown on the trays");
+            File.WriteAllText(SharedFile(ctx), JsonSerializer.Serialize(new Shared { TableGuid = table.Guid, TableProgress = state.Progress, TableCount = state.Slot(input).Quantity }));
+            var buildable = table.Root.GetComponent<BuildableItem>();
+            ctx.Check("table.nopickup", buildable != null && !buildable.CanBeDestroyed(out var reason), "a station with contents can't be picked up");
         }
 
+        private static IEnumerator WaitIdle(CuttingTableController controller)
+        {
+            for (var t = 0f; t < 5f && controller.Busy; t += 0.1f)
+                yield return new WaitForSeconds(0.1f);
+            yield return new WaitForSeconds(0.1f);
+        }
+        /// <summary>Refinery, as a player uses it: load the slots, BEGIN, the bench steps (gum, acid, gasoline, knob), cook.</summary>
         private static IEnumerator Refinery(HarnessContext ctx, StationManager.Runtime refinery)
         {
-            var state = refinery.State;
-            Console.SubmitCommand($"give {Ids.RawOpiumGum} {Config.RefineryGumPerBatch.Value}");
-            Console.SubmitCommand($"give {Ids.Game.Acid} 1");
-            Console.SubmitCommand($"give {Ids.Game.Gasoline} 1");
-            yield return new WaitForSeconds(0.5f);
-            ctx.Check("refinery.ready", RefineryLogic.Missing() == null, RefineryLogic.Missing() ?? "all inputs present");
-
             StationManager.Enter(refinery);
+            yield return new WaitForSeconds(1.2f);
+            var controller = StationManager.Controller as RefineryController;
+            if (!ctx.Check("refinery.open", controller?.Slots != null, "game-style screen with 4 slots"))
+            {
+                StationManager.Exit();
+                yield break;
+            }
+            var slots = controller.Slots;
+            var state = refinery.State;
+            slots[RefineryLogic.Gum].SetStoredItem(StationSlots.Instance(Ids.RawOpiumGum, RefineryLogic.GumPerBatch, EQuality.Premium), false);
+            slots[RefineryLogic.Acid].SetStoredItem(StationSlots.Instance(Ids.Game.Acid, 1, EQuality.Standard), false);
+            slots[RefineryLogic.Fuel].SetStoredItem(StationSlots.Instance(Ids.Game.Gasoline, 1, EQuality.Standard), false);
             yield return new WaitForSeconds(0.8f);
-            StationManager.DebugStartMinigame(new TemperatureMinigame());
+            ctx.Check("refinery.loaded", RefineryLogic.Loaded(slots) && RefineryLogic.Problem(slots, state) == null, "gum, acid and gasoline in their slots");
+            yield return ctx.Screenshot("25_refinery_loaded");
+
+            // BEGIN, then each bench step as the player would do it (the knob held perfectly).
+            controller.DebugStep();
+            var shots = new[] { "26_refinery_gum", "27_refinery_acid", "28_refinery_fuel", "29_refinery_knob" };
+            for (var step = 0; step < 4; step++)
+            {
+                yield return new WaitForSeconds(0.3f);
+                controller.DebugStep();
+                yield return new WaitForSeconds(step == 3 ? 3f : 0.6f);
+                yield return ctx.Screenshot(shots[step]);
+                for (var t = 0f; t < 8f && controller.Busy; t += 0.1f)
+                    yield return new WaitForSeconds(0.1f);
+            }
+            ctx.Check("refinery.start", state.Stage == RefineryStage.Cooking && slots.Quantity(RefineryLogic.Gum) == 0 && slots.Quantity(RefineryLogic.Acid) == 0 &&
+                                        slots.Quantity(RefineryLogic.Fuel) == 0 && state.Count == Config.RefineryPowderPerBatch.Value,
+                $"{state.Stage}, {state.Count} Base Powder coming (temperature {state.Score:P0})");
             yield return new WaitForSeconds(0.5f);
-            yield return ctx.Screenshot("21_refinery_temperature");
+            yield return ctx.Screenshot("30_refinery_cooking");
+
+            state.FinishAt = GameClock.Now; // fast-forward
+            yield return new WaitForSeconds(0.5f);
+            ctx.Check("refinery.collect", slots.Id(RefineryLogic.Output) == Ids.BasePowder && slots.Quantity(RefineryLogic.Output) == Config.RefineryPowderPerBatch.Value &&
+                                          slots.Quality(RefineryLogic.Output) == EQuality.Premium && state.Stage == RefineryStage.Empty,
+                $"output {slots.Quantity(RefineryLogic.Output)}x {slots.Id(RefineryLogic.Output)} ({slots.Quality(RefineryLogic.Output)})");
+            yield return ctx.Screenshot("31_refinery_done");
             StationManager.Exit();
             yield return new WaitForSeconds(0.5f);
-
-            var acidBefore = InventoryOps.Count(Ids.Game.Acid);
-            ctx.Check("refinery.start", RefineryLogic.Start(state, 1f) && state.Stage == RefineryStage.Cooking &&
-                                        InventoryOps.Count(Ids.Game.Acid) == acidBefore - 1, RefineryLogic.Status(state));
-            state.FinishAt = GameClock.Now; // fast-forward
-            RefineryLogic.Tick(state);
-            var powderBefore = InventoryOps.Count(Ids.BasePowder);
-            var collected = RefineryLogic.Collect(state);
-            ctx.Check("refinery.collect", collected == Config.RefineryPowderPerBatch.Value &&
-                                          InventoryOps.Count(Ids.BasePowder) - powderBefore == collected, $"{collected} Base Powder");
         }
 
+        /// <summary>Pill Press: load, pick a die and dye, pull the lever twice.</summary>
         private static IEnumerator PillPress(HarnessContext ctx, StationManager.Runtime press)
         {
+            StationManager.Enter(press);
+            yield return new WaitForSeconds(1.2f);
+            var controller = StationManager.Controller as PillPressController;
+            if (!ctx.Check("press.open", controller?.Slots != null, "game-style screen with 3 slots"))
+            {
+                StationManager.Exit();
+                yield break;
+            }
+            var slots = controller.Slots;
             var state = press.State;
-            Console.SubmitCommand($"give {Ids.Game.Paracetamol} 2");
-            yield return new WaitForSeconds(0.5f);
-
-            // Pick a non-default stamp die and dye so the screenshot shows them on the preview pill.
+            slots[PillPressLogic.Powder].SetStoredItem(StationSlots.Instance(Ids.BasePowder, 2, EQuality.Premium), false);
+            slots[PillPressLogic.Filler].SetStoredItem(StationSlots.Instance(Ids.Game.Paracetamol, 2, EQuality.Standard), false);
             PressCosmetics.NextDie(state);
             PressCosmetics.NextDye(state);
             ctx.Check("press.cosmetics", PressCosmetics.DieName(state) == "DP" && PressCosmetics.Dye(state).Name == "Pale blue",
                 $"{PressCosmetics.DieName(state)} / {PressCosmetics.Dye(state).Name}");
-
-            StationManager.Enter(press);
             yield return new WaitForSeconds(0.8f);
-            StationManager.DebugStartMinigame(new LeverMinigame(() => true, () => { },
-                () => (PressCosmetics.StampText(state), PressCosmetics.Dye(state).Color)));
-            yield return ctx.Screenshot("22_press_lever");
+            yield return ctx.Screenshot("32_press_loaded");
+
+            var before = Registry.GetItem(Ids.Percocet) != null;
+            MelonLoader.MelonCoroutines.Start(controller.DebugPull());
+            yield return new WaitForSeconds(0.5f);
+            yield return ctx.Screenshot("33_press_pressing");
+            yield return new WaitForSeconds(1.5f);
+            yield return controller.DebugPull();
+            yield return new WaitForSeconds(0.5f);
+            var pills = slots.Quantity(PillPressLogic.Output);
+            ctx.Check("press.pills", before && slots.Id(PillPressLogic.Output) == Ids.Percocet && pills == 2 * PillPressLogic.Pills &&
+                                     slots.Quantity(PillPressLogic.Powder) == 0 && slots.Quality(PillPressLogic.Output) == EQuality.Premium,
+                $"{pills}x {slots.Id(PillPressLogic.Output)} ({slots.Quality(PillPressLogic.Output)})");
+            ctx.Check("press.discovered", NativeProductManager.DiscoveredProducts.ToArray().Any(p => p != null && p.ID == Ids.Percocet));
+            yield return ctx.Screenshot("34_press_done");
             StationManager.Exit();
             yield return new WaitForSeconds(0.5f);
-
-            var before = InventoryOps.Count(Ids.Percocet);
-            var pills = PillPressLogic.Press(state) + PillPressLogic.Press(state);
-            var after = InventoryOps.Count(Ids.Percocet);
-            ctx.Check("press.pills", pills == 2 * Config.PillsPerPowder.Value && after - before == pills, $"{pills} Percocet ({before} -> {after})");
-            ctx.Check("press.discovered", NativeProductManager.DiscoveredProducts.ToArray().Any(p => p != null && p.ID == Ids.Percocet));
         }
-
-        /// <summary>Stage 2: stations and the curing batch must be restored.</summary>
+        /// <summary>Stage 2: the stations and the Cutting Table's contents (slots, half-made gum, tray visuals) must be restored.</summary>
         public static void CheckReloaded(HarnessContext ctx)
         {
             var kinds = StationManager.Placed.Values.Select(r => r.Kind).ToList();
@@ -209,12 +272,14 @@ namespace DrugsPlus.Dev
                 return;
             var shared = JsonSerializer.Deserialize<Shared>(File.ReadAllText(SharedFile(ctx)));
             var state = DrugsPlusStationSave.Stations.TryGetValue(shared.TableGuid, out var s) ? s : null;
-            ctx.Check("reload.table", state != null && state.Stage == TableStage.Curing && state.FinishAt == shared.TableFinishAt && state.Count == shared.TableCount,
-                state != null ? $"{state.Stage}, {state.Count} pods, finishes at {state.FinishAt} (saved {shared.TableFinishAt})" : "no saved state");
+            ctx.Check("reload.table", state != null && state.Progress == shared.TableProgress && state.Slot(CuttingTableController.Input).Quantity == shared.TableCount &&
+                                      state.Slot(CuttingTableController.Output).Id == Ids.RawOpiumGum,
+                state != null ? $"input {state.Slot(0).Quantity}x {state.Slot(0).Id}, output {state.Slot(1).Quantity}x {state.Slot(1).Id}, lump {state.Progress}" : "no saved state");
+            var table = StationManager.Placed.Values.FirstOrDefault(r => r.Guid == shared.TableGuid);
+            ctx.Check("reload.table.visible", table != null && StationModels.Find(table.Root.transform, "DP_TrayContents")?.childCount >= 3, "tray contents rebuilt after loading");
         }
-
         /// <summary>A free w x d block (with a one-tile margin) on the grid, not overlapping earlier picks.</summary>
-        private static Vector2? FindFreeOrigin(Il2CppScheduleOne.Tiles.Grid grid, int w, int d, HashSet<(int, int)> reserved)
+        internal static Vector2? FindFreeOrigin(Il2CppScheduleOne.Tiles.Grid grid, int w, int d, HashSet<(int, int)> reserved)
         {
             var free = new HashSet<(int, int)>();
             foreach (var pair in grid.CoordinateTilePairs)
