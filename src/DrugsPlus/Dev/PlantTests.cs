@@ -1,10 +1,12 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Linq;
 using DrugsPlus.Growing;
 using Il2CppScheduleOne;
 using Il2CppScheduleOne.Growing;
 using Il2CppScheduleOne.ItemFramework;
+using Il2CppScheduleOne.NPCs;
 using Il2CppScheduleOne.ObjectScripts;
+using Il2CppScheduleOne.PlayerScripts;
 using Schedule1Mods.Shared;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -72,6 +74,10 @@ namespace DrugsPlus.Dev
             if (pot == null || pot.Plant == null)
                 yield break;
 
+            pot.SetGrowthProgress_Server(0.75f);
+            yield return new WaitForSeconds(1f);
+            yield return Frame(ctx, pot, "10b_poppy_flowering");
+
             pot.SetGrowthProgress_Server(1f);
             yield return new WaitForSeconds(1.5f);
             // A botanist assigned to the pot starts harvesting a ready plant at once, which marks the pot "in use".
@@ -102,11 +108,56 @@ namespace DrugsPlus.Dev
 
         private static IEnumerator Frame(HarnessContext ctx, Pot pot, string name)
         {
-            var target = pot.transform.position + Vector3.up * 0.6f;
+            Describe(ctx, pot, name);
             var away = Vector3.ProjectOnPlane(pot.transform.forward, Vector3.up).normalized;
             if (away.sqrMagnitude < 0.01f)
                 away = Vector3.forward;
-            yield return ctx.ScreenshotFrom(target + away * 1.4f + Vector3.up * 0.5f, target, name);
+
+            // Frame the pot and the whole visible plant, however tall this stage is.
+            var top = pot.transform.position.y + 0.3f;
+            foreach (var r in pot.Plant.GetComponentsInChildren<Renderer>(false).Where(r => r.enabled))
+                top = Mathf.Max(top, r.bounds.max.y);
+            var height = top - pot.transform.position.y;
+            var target = pot.transform.position + Vector3.up * (height * 0.5f);
+            var distance = Mathf.Max(1.1f, height * 1.15f);
+
+            // The player or an employee tending the pot would block the view: hide them for the shot only.
+            var people = Object.FindObjectsOfType<NPC>().Select(n => n.gameObject)
+                .Concat(Player.Local != null ? new[] { Player.Local.gameObject } : new GameObject[0])
+                .Where(go => go != null && Vector3.Distance(go.transform.position, pot.transform.position) < 3f);
+            var hidden = people.SelectMany(go => go.GetComponentsInChildren<Renderer>(true)).Where(r => r.enabled).ToArray();
+            foreach (var r in hidden)
+                r.enabled = false;
+            yield return ctx.ScreenshotFrom(target + away * distance + Vector3.up * (distance * 0.45f), target, name);
+            foreach (var r in hidden)
+                if (r != null)
+                    r.enabled = true;
         }
+
+        /// <summary>Where the visible poppy model sits relative to the pot and its soil (for tuning the models).</summary>
+        private static void Describe(HarnessContext ctx, Pot pot, string name)
+        {
+            var plant = pot.Plant;
+            if (plant == null)
+                return;
+            var potY = pot.transform.position.y;
+            var visual = plant.GetComponentsInChildren<Transform>(true)
+                .FirstOrDefault(t => t.name.StartsWith("DP_PoppyPlant_Stage") && t.gameObject.activeInHierarchy);
+            var others = pot.GetComponentsInChildren<Renderer>(true)
+                .Where(r => r.enabled && r.gameObject.activeInHierarchy && !r.transform.IsChildOf(plant.transform))
+                .Select(r => $"{r.name} top {r.bounds.max.y - potY:0.000}");
+            ctx.Info($"{name}.layout",
+                (visual != null ? $"{visual.name} at y {visual.position.y - potY:0.000}, scale {visual.lossyScale.x:0.00} (parent local {visual.parent.localScale.x:0.00}, plant {plant.transform.lossyScale.x:0.00})" : "no poppy model") +
+                $"; pot renderers: {string.Join(", ", others)}");
+
+            // Soil surface vs plant container for every pot type in the save (the models' origin should sit on the soil).
+            var soil = Object.FindObjectsOfType<Pot>().Where(p => p != null)
+                .GroupBy(p => p.name.Split('(')[0].Trim())
+                .Select(g => g.First())
+                .Select(p => $"{p.name.Split('(')[0].Trim()}: container {Y(p.PlantContainer, p)}, soil max {Y(p._soilMaxTransform, p)}, min {Y(p._soilMinTransform, p)}, full={p.IsFullyFilledWithSoil}");
+            ctx.Info($"{name}.soil", string.Join(" | ", soil));
+        }
+
+        private static string Y(Transform t, Pot pot) => t != null ? $"{t.position.y - pot.transform.position.y:0.000}" : "-";
     }
 }

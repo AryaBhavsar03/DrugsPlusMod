@@ -25,9 +25,10 @@ unity/**/*.csproj
 unity/**/*.sln
 unity/**/*.slnx
 
-# Blender autosaves
+# Blender autosaves and Python caches from the generator scripts
 *.blend1
 *.blend2
+__pycache__/
 
 # Third-party source kept locally for reading (S1API, MIT). Not part of this repo.
 reference/

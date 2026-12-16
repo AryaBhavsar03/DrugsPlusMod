@@ -1,0 +1,134 @@
+"""Item models: seed packet, pod bunches, raw gum, base powder, pills and the two hand tools.
+
+Each builder returns the root object (one joined mesh named after the prefab). Real-world scale, origin bottom centre
+(build_models.py centres item models on their bottom after building).
+"""
+import math
+import random
+
+from mathutils import Matrix
+
+from dp_common import MeshBuilder, xf
+from dp_parts import add_flat_scraper, add_lancing_tool, add_lying_pod
+
+POD_HEIGHT = 0.045  # a fresh poppy pod is about 4-5 cm tall
+
+
+def seed_packet():
+    """Paper seed packet standing upright, with a green label and a printed red poppy on the front (-Y)."""
+    b = MeshBuilder()
+    w, t, h = 0.085, 0.012, 0.12
+    b.box((w, t, h), xf((0, 0, h / 2)), "DP_Paper", bevel=0.002)
+    # folded top: slightly larger than the packet on every side so no faces are coplanar (no z-fighting)
+    b.box((w + 0.002, t + 0.002, 0.016), xf((0, 0, h - 0.007)), "DP_PaperSeal")
+    front = -t / 2
+    b.box((0.07, 0.0015, 0.055), xf((0, front - 0.00075, 0.052)), "DP_LabelGreen")
+    # printed poppy: four petal discs around a dark centre, facing the front
+    face_front = Matrix.Rotation(math.radians(90), 4, "X")  # local +Z -> -Y
+    for k in range(4):
+        a = math.radians(45 + 90 * k)
+        cx, cz = 0.009 * math.cos(a), 0.009 * math.sin(a)
+        b.cylinder(0.0095, 0.0008, xf((cx, front - 0.0016, 0.058 + cz)) @ face_front, "DP_Petal", segments=10,
+                   smooth=0)
+    b.cylinder(0.0045, 0.0009, xf((0, front - 0.0024, 0.058)) @ face_front, "DP_PetalBase", segments=8, smooth=0)
+    # stem printed below the flower
+    b.box((0.002, 0.0006, 0.02), xf((0, front - 0.0017, 0.04)), "DP_Stem")
+    return b.to_object("DP_PoppySeedPacket")
+
+
+def _pod_bunch(name, state):
+    """Three cut pods lying in a loose fan."""
+    b = MeshBuilder()
+    for k, (heading, x, y) in enumerate(((0.0, 0.0, 0.0), (28.0, -0.004, 0.034), (-24.0, 0.006, -0.032))):
+        m = xf((x, y, 0.0), (0, 0, heading)) @ Matrix.Translation((-0.02, 0, 0))
+        add_lying_pod(b, m, POD_HEIGHT * (1.0 - 0.06 * k), state, stem=0.7)
+    return b.to_object(name)
+
+
+def fresh_pods():
+    return _pod_bunch("DP_FreshPods", "fresh")
+
+
+def scored_pods():
+    return _pod_bunch("DP_ScoredPods", "scored")
+
+
+def cured_pods():
+    return _pod_bunch("DP_CuredPods", "cured")
+
+
+def raw_opium_gum():
+    """A dark, sticky lump of gum on a square of wax paper."""
+    b = MeshBuilder()
+    b.box((0.11, 0.11, 0.0015), xf((0, 0, 0.00075), (0, 0, 12)), "DP_WaxPaper")
+    b.ico((0.034, 0.029, 0.019), xf((0.004, -0.003, 0.0015)), "DP_Gum", subdivisions=2, jitter=0.16, seed=7,
+          floor=0.0)
+    b.ico((0.012, 0.01, 0.008), xf((-0.03, 0.022, 0.0015)), "DP_Gum", subdivisions=1, jitter=0.2, seed=3, floor=0.0)
+    return b.to_object("DP_RawOpiumGum")
+
+
+def base_powder():
+    """Off-white powder in a small zip bag lying flat (bag drawn semi-transparent)."""
+    b = MeshBuilder()
+    w, d, t = 0.075, 0.1, 0.012
+    b.box((w, d, t), xf((0, 0, t / 2)), "DP_BagPlastic", bevel=0.003)
+    b.ico((w * 0.42, d * 0.36, t * 0.42), xf((0, -0.008, 0.0015)), "DP_Powder", subdivisions=2, jitter=0.05, seed=4,
+          floor=0.0)
+    b.box((w * 0.98, 0.006, t * 0.7), xf((0, d / 2 - 0.009, t * 0.45)), "DP_ZipBlue")
+    return b.to_object("DP_BasePowder")
+
+
+def _pill(b, m, mat="DP_PillWhite", score_mat="DP_PillWhiteScore"):
+    """Round 9 mm tablet with bevelled edges and a score line, resting on m's origin."""
+    r, h = 0.0045, 0.0035
+    profile = [(0.0, 0.0), (r * 0.78, 0.0), (r, h * 0.28), (r, h * 0.72), (r * 0.78, h), (0.0, h)]
+    b.lathe(profile, m, mat, segments=14, smooth=40)
+    b.box((r * 1.5, 0.0004, 0.0003), m @ Matrix.Translation((0, 0, h + 0.00005)), score_mat)
+
+
+def perc_pill():
+    b = MeshBuilder()
+    _pill(b, Matrix.Identity(4))
+    return b.to_object("DP_PercPill")
+
+
+def perc_pill_pile():
+    """A loose heap of about a dozen tablets, for loose/held visuals and packaging contents."""
+    b = MeshBuilder()
+    rng = random.Random(11)
+    placed = 0
+    layers = [(7, 0.0, 0.009), (4, 0.003, 0.006), (1, 0.0058, 0.0)]  # (count, height, ring radius)
+    for count, z, ring in layers:
+        for i in range(count):
+            a = 2 * math.pi * i / max(1, count) + rng.uniform(-0.3, 0.3)
+            x, y = ring * math.cos(a), ring * math.sin(a)
+            tilt = (rng.uniform(-14, 14), rng.uniform(-14, 14), rng.uniform(0, 180)) if z > 0 else (0, 0, rng.uniform(0, 180))
+            _pill(b, xf((x, y, z), tilt))
+            placed += 1
+    return b.to_object("DP_PercPillPile")
+
+
+def lancing_tool():
+    b = MeshBuilder()
+    add_lancing_tool(b)
+    return b.to_object("DP_LancingTool")
+
+
+def flat_scraper():
+    b = MeshBuilder()
+    add_flat_scraper(b)
+    return b.to_object("DP_FlatScraper")
+
+
+BUILDERS = {
+    "DP_PoppySeedPacket": seed_packet,
+    "DP_FreshPods": fresh_pods,
+    "DP_ScoredPods": scored_pods,
+    "DP_CuredPods": cured_pods,
+    "DP_RawOpiumGum": raw_opium_gum,
+    "DP_BasePowder": base_powder,
+    "DP_PercPill": perc_pill,
+    "DP_PercPillPile": perc_pill_pile,
+    "DP_LancingTool": lancing_tool,
+    "DP_FlatScraper": flat_scraper,
+}

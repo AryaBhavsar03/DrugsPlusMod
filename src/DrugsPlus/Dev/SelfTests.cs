@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Linq;
 using System.Text;
 using DrugsPlus.Content;
@@ -56,6 +56,7 @@ namespace DrugsPlus.Dev
             CheckCustomerAffinities(ctx);
             PlantTests.CheckDefinitions(ctx);
             StationTests.CheckDefinitions(ctx);
+            ModelTests.CheckAssets(ctx);
 
             // Percocet: discovery + listing; the Product Manager section must exist (no CreateEntry exception)
             Percocet.Definition.Discover(listForSale: true);

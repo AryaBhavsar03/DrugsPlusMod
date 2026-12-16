@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -80,6 +80,8 @@ namespace DrugsPlus.Dev
                 placed[kind] = runtime;
                 ctx.Check($"place.{id}.prompt", runtime.Prompt != null && StationModels.Find(go.transform, "DP_Interact") != null);
                 ctx.Check($"place.{id}.camera", runtime.CameraAnchor != null);
+                ModelTests.CheckStationModel(ctx, id, kind, go);
+                yield return ModelTests.Frame(ctx, go, $"23_{id}_placed");
             }
 
             if (placed.TryGetValue(StationKind.CuringTable, out var table))

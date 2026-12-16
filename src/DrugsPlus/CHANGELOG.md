@@ -10,4 +10,5 @@
 - **Pill Press:** a lever minigame, with cosmetic stamp dies and dye colours.
 - **Stations in general:** all three are sold at Oscar's Store from Block Boss I, use the game's station sounds, and save their contents and timers.
 - **Walter Greene:** the Suburbia supplier of Poppy Seeds, recommended by Karen Kennedy, Harold Colt or Jackie Stevenson.
+- **Models and icons:** custom models for the poppy plant (four growth stages), the three stations and the Percocet pills, and icons for every chain item.
 - **Settings:** balance values live in MelonPreferences.

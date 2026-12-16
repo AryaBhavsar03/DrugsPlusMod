@@ -26,8 +26,22 @@ namespace DrugsPlus.Content
             }
         }
 
-        /// <summary>A prefab by name (e.g. "DP_PoppyPlant_Stage1"), or null if the bundle or asset is missing.</summary>
-        public static GameObject Prefab(string name) => Available ? AssetBundleLoader.LoadAsset<GameObject>(_bundle, name) : null;
+        /// <summary>
+        /// A prefab by name (e.g. "DP_PoppyPlant_Stage1"), or null if the bundle or asset is missing. Its materials are
+        /// pointed at the game's own shaders on first use, so copies made by S1API (product visuals, generated icons)
+        /// render too, not just the ones this mod instantiates.
+        /// </summary>
+        public static GameObject Prefab(string name)
+        {
+            if (!Available)
+                return null;
+            var prefab = AssetBundleLoader.LoadAsset<GameObject>(_bundle, name);
+            if (prefab != null && ShadersFixed.Add(name))
+                AssetBundleLoader.FixShaders(prefab);
+            return prefab;
+        }
+
+        private static readonly System.Collections.Generic.HashSet<string> ShadersFixed = new();
 
         /// <summary>An icon sprite by name (e.g. "DP_FreshPods_Icon"), or null.</summary>
         public static Sprite Icon(string name) => Available ? AssetBundleLoader.LoadAsset<Sprite>(_bundle, name) : null;
