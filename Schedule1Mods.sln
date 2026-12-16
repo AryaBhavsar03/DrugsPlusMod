@@ -9,6 +9,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ExampleMod", "src\ExampleMo
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DrugsPlus", "src\DrugsPlus\DrugsPlus.csproj", "{71028AEB-0E02-4518-B631-5E6134A1A55F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MapPlus", "src\MapPlus\MapPlus.csproj", "{1B585928-7999-4B04-94F4-6BC1536D36BB}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -43,6 +45,18 @@ Global
 		{71028AEB-0E02-4518-B631-5E6134A1A55F}.Release|x64.Build.0 = Release|Any CPU
 		{71028AEB-0E02-4518-B631-5E6134A1A55F}.Release|x86.ActiveCfg = Release|Any CPU
 		{71028AEB-0E02-4518-B631-5E6134A1A55F}.Release|x86.Build.0 = Release|Any CPU
+		{1B585928-7999-4B04-94F4-6BC1536D36BB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1B585928-7999-4B04-94F4-6BC1536D36BB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1B585928-7999-4B04-94F4-6BC1536D36BB}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{1B585928-7999-4B04-94F4-6BC1536D36BB}.Debug|x64.Build.0 = Debug|Any CPU
+		{1B585928-7999-4B04-94F4-6BC1536D36BB}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{1B585928-7999-4B04-94F4-6BC1536D36BB}.Debug|x86.Build.0 = Debug|Any CPU
+		{1B585928-7999-4B04-94F4-6BC1536D36BB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1B585928-7999-4B04-94F4-6BC1536D36BB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1B585928-7999-4B04-94F4-6BC1536D36BB}.Release|x64.ActiveCfg = Release|Any CPU
+		{1B585928-7999-4B04-94F4-6BC1536D36BB}.Release|x64.Build.0 = Release|Any CPU
+		{1B585928-7999-4B04-94F4-6BC1536D36BB}.Release|x86.ActiveCfg = Release|Any CPU
+		{1B585928-7999-4B04-94F4-6BC1536D36BB}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -50,5 +64,6 @@ Global
 	GlobalSection(NestedProjects) = preSolution
 		{F1AD9602-4E9A-4D5C-A032-0791F0214271} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{71028AEB-0E02-4518-B631-5E6134A1A55F} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{1B585928-7999-4B04-94F4-6BC1536D36BB} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal
