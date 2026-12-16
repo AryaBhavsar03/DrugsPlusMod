@@ -95,7 +95,7 @@ namespace DrugsPlus.Stations
     {
         public const float MaxTemperature = 500f, MaxVelocity = 200f, Acceleration = 80f, DialSpeed = 2f;
         public const float CookTemperature = 250f, Tolerance = 25f;
-        public const float InRangeSeconds = 3f;
+        public const float InRangeSeconds = 2f; // the game's UseChemistryStationTask.TEMPERATURE_TIME
         private const float Ambient = 20f;
 
         public float Dial { get; private set; }
@@ -501,7 +501,7 @@ namespace DrugsPlus.Stations
         /// Heating, as at the game's chemistry station (its Bunsen burner and boiling flask, measured in game): hold the
         /// burner knob and the gas turns up (fully in half a second), let go and it turns down. The pot's temperature
         /// chases 500 °C × the flame with inertia (it keeps climbing after you let go), shown on the game's own
-        /// temperature readout above the pot and on the gauge. Hold it within 225-275 °C for 3 s; time spent above
+        /// temperature readout above the pot and on the gauge. Hold it within 225-275 °C for 2 s (as the game does); time spent above
         /// the range (overheating) costs part of the batch.
         /// </summary>
         private void Heat()
