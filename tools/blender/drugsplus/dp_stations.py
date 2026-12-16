@@ -92,6 +92,25 @@ def cutting_table():
 FACE_PLAYER = Matrix.Rotation(math.radians(-90), 4, "X")  # local +Z -> Unity +z (towards the player)
 BX, BZ = 0.1, -0.08  # burner centre
 
+# Temperature gauge: 0-500 C over 250 degrees of dial, clockwise from about 7 o'clock to 5 o'clock as the player sees
+# it, so 250 C (the cook temperature) is straight up. Its needle (Gauge_Needle) turns about its local z by the same
+# angle (positive = clockwise for the player); RefineryVisuals.Animate does that.
+GAUGE_SWEEP = 250.0
+GAUGE_MAX_C = 500.0
+
+
+def gauge_angle(celsius):
+    """Clockwise angle from 12 o'clock, as the player sees the dial."""
+    return -GAUGE_SWEEP / 2 + GAUGE_SWEEP * celsius / GAUGE_MAX_C
+
+
+def dial_mark(b, centre, face_z, r, phi, length, width, mat):
+    """A mark on the dial: radial, `length` long, centred `r` from the centre, at angle phi (see gauge_angle)."""
+    a = math.radians(phi)
+    cx, cy = centre
+    m = Matrix.Translation(U(cx - math.sin(a) * r, cy + math.cos(a) * r, face_z + 0.0005)) @ Matrix.Rotation(-a, 4, "Y")
+    b.box(usize(width, length, 0.001), m, mat)
+
 
 def refinery():
     b = MeshBuilder()
@@ -118,15 +137,26 @@ def refinery():
     ucyl(b, (tx, top + 0.17, tz), 0.06, 0.012, "DP_Red", segments=16, radius_top=0.035)
     ucyl(b, (tx + 0.02, top + 0.182, tz), 0.018, 0.02, "DP_Black", segments=10)
     utube(b, [(tx - 0.06, top + 0.04, tz), (0.36, top + 0.02, -0.2), (0.24, top + 0.02, -0.12), (BX + 0.065, top + 0.03, BZ)], 0.009, "DP_Rubber", sides=6)
-    # gauge on a short post, front left of the burner, facing the player
-    gx, gy, gz = 0.36, top + 0.16, 0.1
-    ucyl(b, (gx, top, gz - 0.03), 0.012, gy - top, "DP_SteelDark", segments=8)
-    b.cylinder(0.055, 0.028, Matrix.Translation(U(gx, gy, gz - 0.03)) @ FACE_PLAYER, "DP_SteelDark", segments=20)
-    b.cylinder(0.047, 0.003, Matrix.Translation(U(gx, gy, gz - 0.003)) @ FACE_PLAYER, "DP_GaugeFace", segments=20)
-    # green "good" band on the dial (an arc of small quads)
-    for k in range(6):
-        a = math.radians(70 - k * 8)
-        ubox(b, (gx + 0.036 * math.cos(a), gy + 0.036 * math.sin(a), gz + 0.0005), (0.008, 0.008, 0.001), "DP_Green")
+    # temperature gauge on a small stand, front left of the burner, facing the player; a capillary tube runs from its
+    # case to the burner. Dial: ticks every 50 C, a green band at 225-275 C (straight up) and red above 300 C.
+    gx, gy, gz = 0.36, top + 0.165, 0.1
+    face_z = gz - 0.002  # front of the dial
+    case_z = gz - 0.017  # middle of the case
+    ubox(b, (gx, top + 0.006, case_z), (0.075, 0.012, 0.06), "DP_SteelDark", bevel=0.003)
+    ucyl(b, (gx, top + 0.012, case_z), 0.009, gy - top - 0.06, "DP_SteelDark", segments=10)
+    b.cylinder(0.058, 0.026, Matrix.Translation(U(gx, gy, gz - 0.03)) @ FACE_PLAYER, "DP_SteelDark", segments=24)
+    b.torus(0.055, 0.004, Matrix.Translation(U(gx, gy, gz - 0.003)) @ FACE_PLAYER, "DP_Steel", segments=24, sides=6)
+    b.cylinder(0.052, 0.002, Matrix.Translation(U(gx, gy, face_z - 0.002)) @ FACE_PLAYER, "DP_GaugeFace", segments=24)
+    for c in range(0, int(GAUGE_MAX_C) + 1, 50):
+        major = c % 100 == 0
+        length = 0.008 if major else 0.005
+        dial_mark(b, (gx, gy), face_z, 0.047 - length / 2, gauge_angle(c), length, 0.0024 if major else 0.0015, "DP_Black")
+    for c in range(225, 276, 5):
+        dial_mark(b, (gx, gy), face_z, 0.035, gauge_angle(c), 0.01, 0.0035, "DP_Green")
+    for c in range(300, int(GAUGE_MAX_C) + 1, 5):
+        dial_mark(b, (gx, gy), face_z, 0.037, gauge_angle(c), 0.006, 0.0035, "DP_Red")
+    utube(b, [(gx - 0.012, gy - 0.04, gz - 0.03), (gx - 0.03, top + 0.012, case_z - 0.04), (0.25, top + 0.004, -0.02),
+              (BX + 0.11, top + 0.006, BZ + 0.06)], 0.0025, "DP_Copper", sides=6)
     # timer: a little box with a dark screen, front left corner
     ubox(b, (0.6, top + 0.035, 0.3), (0.14, 0.07, 0.06), "DP_SteelDark", bevel=0.004)
     ubox(b, (0.6, top + 0.037, 0.3305), (0.11, 0.045, 0.002), "DP_Black")
@@ -144,13 +174,14 @@ def refinery():
 
     knob = MeshBuilder()
     knob.cylinder(0.02, 0.016, FACE_PLAYER, "DP_Black", segments=12)
-    knob.box((0.006, 0.026, 0.006), Matrix.Translation(U(0, 0.006, 0.019)), "DP_GaugeFace")
+    knob.box(usize(0.0035, 0.014, 0.002), Matrix.Translation(U(0, 0.009, 0.0165)), "DP_GaugeFace")  # pointer line on its face
     knob.to_object("Burner_Knob", parent=root, matrix=Matrix.Translation(U(BX, top + 0.035, BZ + 0.072)))
 
+    # needle: from 7 mm behind the pivot to 3.7 cm out, flat on the dial, pointing up at rest (250 C); hub cap on top
     needle = MeshBuilder()
-    needle.box((0.004, 0.038, 0.002), Matrix.Translation(U(0, 0.017, 0)), "DP_Red")
-    needle.cylinder(0.005, 0.003, FACE_PLAYER, "DP_Black", segments=8)
-    needle.to_object("Gauge_Needle", parent=root, matrix=Matrix.Translation(U(gx, gy, gz + 0.002)))
+    needle.box(usize(0.0034, 0.044, 0.0015), Matrix.Translation(U(0, 0.015, 0)), "DP_Red")
+    needle.cylinder(0.0055, 0.004, Matrix.Translation(U(0, 0, -0.0025)) @ FACE_PLAYER, "DP_Black", segments=12)
+    needle.to_object("Gauge_Needle", parent=root, matrix=Matrix.Translation(U(gx, gy, face_z + 0.0025)))
 
     flame = MeshBuilder()
     for k in range(12):

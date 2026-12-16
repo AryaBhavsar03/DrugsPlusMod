@@ -59,10 +59,12 @@ namespace DrugsPlus.Growing
             {
                 if (poppy.StoredItem != null)
                 {
-                    var texture = RenderVialIcon(poppy.StoredItem.transform, IconYaw(poppy.StoredItem.transform), out var rect);
+                    var texture = RenderVialIcon(poppy.StoredItem.transform, IconYaw(poppy.StoredItem.transform), out _);
                     texture.name = "PoppySeed_Icon";
                     texture.hideFlags |= HideFlags.DontUnloadUnusedAsset;
-                    Icon = Sprite.Create(texture, rect, new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+                    // The whole square, margins included, like the game's seed icons: item slots stretch a sprite to
+                    // fill them, so one cut to just the vial came out as a fat jar.
+                    Icon = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
                     Icon.name = "PoppySeed_Icon";
                     Icon.hideFlags |= HideFlags.DontUnloadUnusedAsset;
                     poppy.Icon = Icon;

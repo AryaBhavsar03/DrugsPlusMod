@@ -45,6 +45,12 @@ namespace DrugsPlus.Dev
             }
             ctx.SaveSprite(Registry.GetItem(Ids.FreshPods)?.Icon, "40_icon_fresh_pods");
             ctx.SaveSprite(Registry.GetItem(Ids.PoppySeed)?.Icon, "42_icon_poppy_seed");
+            // Item slots stretch an icon's sprite rect to fill them: it must be square like the game's seed icons, or
+            // the narrow vial is drawn as a fat jar.
+            var poppyIcon = Registry.GetItem(Ids.PoppySeed)?.Icon;
+            var cocaIcon = Registry.GetItem("cocaseed")?.Icon;
+            ctx.Check("icon.poppyseed.square", poppyIcon != null && Mathf.Approximately(poppyIcon.rect.width, poppyIcon.rect.height),
+                $"poppy {poppyIcon?.rect.width}x{poppyIcon?.rect.height}, coca seed {cocaIcon?.rect.width}x{cocaIcon?.rect.height}");
             ctx.SaveSprite(Registry.GetItem(Ids.BasePowder)?.Icon, "43_icon_base_powder");
 
             // Shelves, the drying rack and the hand show our models (ItemVisuals), not the borrowed coca leaf / base.

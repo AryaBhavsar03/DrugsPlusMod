@@ -1,4 +1,5 @@
 using MelonLoader;
+using UnityEngine;
 
 namespace DrugsPlus
 {
@@ -20,9 +21,8 @@ namespace DrugsPlus
         public static MelonPreferences_Entry<int> PodsPerPlant;
         public static MelonPreferences_Entry<int> PlantGrowthHours;
 
-        // Cutting Table and drying
+        // Cutting Table
         public static MelonPreferences_Entry<int> CuredPodsPerGum;
-        public static MelonPreferences_Entry<float> DryingHours;
 
         // Refinery and Pill Press
         public static MelonPreferences_Entry<int> RefineryGumPerBatch;
@@ -45,7 +45,10 @@ namespace DrugsPlus
         {
             _category = MelonPreferences.CreateCategory("DrugsPlus", "DrugsPlus");
 
-            PercocetPrice = _category.CreateEntry("PercocetPrice", 60f, "Percocet base price ($ per pill)");
+            PercocetPrice = _category.CreateEntry("PercocetPrice", 175f, "Percocet base price ($ per pill)");
+            // 0.2.3 and earlier wrote the old default (60) to MelonPreferences.cfg: move it to the new one.
+            if (Mathf.Approximately(PercocetPrice.Value, 60f))
+                PercocetPrice.Value = 175f;
             PercocetAddictiveness = _category.CreateEntry("PercocetAddictiveness", 0.35f, "Percocet addictiveness (0-1)");
 
             PoppySeedPrice = _category.CreateEntry("PoppySeedPrice", 120f, "Poppy Seed price ($)");
@@ -53,7 +56,6 @@ namespace DrugsPlus
             PlantGrowthHours = _category.CreateEntry("PlantGrowthHours", 36, "Poppy plant growth time (in-game hours)");
 
             CuredPodsPerGum = _category.CreateEntry("CuredPodsPerGum", 4, "Dried pods scraped into one Raw Opium Gum");
-            DryingHours = _category.CreateEntry("DryingHours", 6f, "In-game hours Scored Pods hang on a Drying Rack before they are Dried Pods (max 11.5)");
 
             RefineryGumPerBatch = _category.CreateEntry("RefineryGumPerBatch", 4, "Raw Opium Gum per Refinery batch (plus 1 acid, 1 gasoline)");
             RefineryPowderPerBatch = _category.CreateEntry("RefineryPowderPerBatch", 4, "Base Powder produced per Refinery batch");

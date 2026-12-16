@@ -75,10 +75,11 @@ namespace DrugsPlus.Dev
                 Save(ctx, coca, "s_ours_cocaseed");
                 sb.AppendLine($"our coca icon: visible rect {cocaRect}");
             }
-            // Like the game's seed icons (coca: 73 x 225 of 256): a tall, narrow vial, nothing stray around it.
-            var iconRect = PoppySeedVisuals.Icon != null ? PoppySeedVisuals.Icon.textureRect : default;
+            // Like the game's seed icons: a 256 px square sprite (slots stretch the sprite's rect to fill them) with a
+            // tall, narrow vial in it (coca: 73 x 225 px visible).
+            var iconRect = PoppySeedVisuals.Icon != null ? PoppySeedVisuals.Icon.rect : default;
             ctx.Check("seed.icon", PoppySeedVisuals.Icon != null && poppySeed != null && poppySeed.Icon == PoppySeedVisuals.Icon &&
-                                   iconRect.width < iconRect.height * 0.5f && iconRect.height > 200f,
+                                   Mathf.Approximately(iconRect.width, iconRect.height),
                 PoppySeedVisuals.Icon != null ? $"rect {iconRect}" : "not rendered");
             if (PoppySeedVisuals.Icon != null)
                 ctx.SaveSprite(PoppySeedVisuals.Icon, "s_ours_dp_poppy_seed");

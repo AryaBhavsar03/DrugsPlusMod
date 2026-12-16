@@ -47,35 +47,36 @@ namespace DrugsPlus.Stations
     }
 
     /// <summary>
-    /// Pill Press. Load Base Powder and Paracetamol (the hopper fills), then drag the lever down: the ram comes down
-    /// with it and at the bottom the press stamps a batch of pills with the chosen die and dye; they slide into the
-    /// output tray. Stamp die and dye colour are cosmetic, picked with the buttons on the screen.
+    /// Pill Press. Load Base Powder and Paracetamol (the hopper fills) and press BEGIN: the screen goes away and you
+    /// drag the lever down. The ram comes down with it and at the bottom the press stamps a batch of white pills, which
+    /// slide into the output tray. Keep pulling while there is powder and paracetamol; the screen comes back when they
+    /// run out (or the output is full), or with Esc.
     /// </summary>
     internal sealed class PillPressController : IStationController
     {
         private const float PressAngle = 62f, MaxAngle = 70f, RamTravel = 0.085f;
+        private static readonly Color PillWhite = new(0.95f, 0.95f, 0.92f);
 
         private StationManager.Runtime _runtime;
         private StationSlots _slots;
         private NativeStationUI _ui;
-        private NativeStationUI.UIButton _die, _dye;
         private Transform _lever, _ram;
         private Quaternion _leverRest;
         private Vector3 _ramRest;
-        private bool _dragging, _pressedThisPull, _busy;
+        private bool _dragging, _pressedThisPull, _busy, _endRequested;
         private float _angle, _dragStartY;
+        private int _session; // bumped on close: a press in progress stops redrawing the bench
 
         public StationSlots Slots => _slots;
         public bool Busy => _busy || _dragging || _angle > 0.5f;
+        public bool InTask => _ui != null && _ui.InTask;
 
         public void Open(StationManager.Runtime runtime)
         {
             _runtime = runtime;
             _slots = new StationSlots(runtime.State, PillPressLogic.Accepted);
-            _ui = new NativeStationUI("Pill Press", new[] { ("Base Powder", -160f), ("Paracetamol", 0f), ("Output", 160f) }, false, 300f);
-            // Die and dye buttons sit low on the screen, under the press (the slots are above it).
-            _die = _ui.AddButton("", -120f, -320f, 220f, () => { PressCosmetics.NextDie(runtime.State); Click(); });
-            _dye = _ui.AddButton("", 120f, -320f, 220f, () => { PressCosmetics.NextDye(runtime.State); Click(); });
+            _ui = new NativeStationUI("Pill Press", new[] { ("Base Powder", -160f), ("Paracetamol", 0f), ("Output", 160f) }, true);
+            _ui.OnBegin(() => Begin());
             _ui.Show(_slots.Slots);
             _lever = StationModels.Find(runtime.Root.transform, "Lever");
             _ram = StationModels.Find(runtime.Root.transform, "Ram");
@@ -86,6 +87,9 @@ namespace DrugsPlus.Stations
 
         public void Close()
         {
+            _session++;
+            _busy = false;
+            _dragging = false;
             _slots?.Save();
             _ui?.Hide();
             _ui?.Destroy();
@@ -98,20 +102,68 @@ namespace DrugsPlus.Stations
 
         public void Tick()
         {
-            var state = _runtime.State;
             if (_slots.Save() && !_busy)
                 PillPressVisuals.Refresh(_runtime, true);
-            _die.Set($"DIE: {PressCosmetics.DieName(state).ToUpperInvariant()}");
-            _dye.Set($"DYE: {PressCosmetics.Dye(state).Name.ToUpperInvariant()}");
 
             var problem = PillPressLogic.Problem(_slots);
             var ready = PillPressLogic.Loaded(_slots) && problem == null;
-            _ui.SetInstructions(ready ? "Drag the lever down to press" : "Load Base Powder and Paracetamol");
+            if (InTask)
+            {
+                var idle = !_busy && !_dragging && _angle < 0.5f;
+                if (idle && (_endRequested || !ready))
+                    EndTask();
+                else
+                {
+                    _ui.SetInstructions("Drag the lever down to press");
+                    if (_endRequested)
+                        SpringBack();
+                    else
+                        Lever(ready);
+                    return;
+                }
+            }
+
+            _ui.SetInstructions(ready ? "Press BEGIN to start pressing" : "Load Base Powder and Paracetamol");
             _ui.SetError(problem);
-            Lever(ready);
+            _ui.SetBegin(true, ready && !_busy);
+            SpringBack();
         }
 
-        private void Click() => StationSounds.Play(StationSound.Button, _runtime.Root.transform.position);
+        /// <summary>BEGIN: the screen goes away and the lever can be pulled. False if the press isn't loaded.</summary>
+        public bool Begin()
+        {
+            if (InTask || _busy || !PillPressLogic.Loaded(_slots) || PillPressLogic.Problem(_slots) != null)
+                return false;
+            StationSounds.Play(StationSound.Button, _runtime.Root.transform.position);
+            _endRequested = false;
+            _ui.BeginTask("Drag the lever down to press");
+            return true;
+        }
+
+        public void CancelTask()
+        {
+            if (!InTask)
+                return;
+            _dragging = false;
+            if (_busy || _angle > 0.5f)
+                _endRequested = true; // once the lever is back up
+            else
+                EndTask();
+        }
+
+        private void EndTask()
+        {
+            _endRequested = false;
+            _dragging = false;
+            CursorManager.Instance?.SetCursorAppearance(CursorManager.ECursorType.Default);
+            _ui.EndTask();
+        }
+
+        private void SpringBack()
+        {
+            _angle = Mathf.MoveTowards(_angle, 0f, Time.deltaTime * 260f);
+            Pose();
+        }
 
         private void Lever(bool ready)
         {
@@ -130,9 +182,7 @@ namespace DrugsPlus.Stations
                 }
                 else
                 {
-                    // Springs back up.
-                    _angle = Mathf.MoveTowards(_angle, 0f, Time.deltaTime * 260f);
-                    Pose();
+                    SpringBack();
                     return;
                 }
             }
@@ -194,16 +244,18 @@ namespace DrugsPlus.Stations
         private IEnumerator Stamp()
         {
             _busy = true;
-            var state = _runtime.State;
+            var session = _session;
             var pills = PillPressLogic.Press(_slots);
             StationSounds.Play(StationSound.Press, _runtime.Root.transform.position);
             _slots.Save();
             if (pills > 0)
             {
-                var spawned = PillPressVisuals.SpawnPressedPills(_runtime, pills, PressCosmetics.Dye(state).Color);
+                var spawned = PillPressVisuals.SpawnPressedPills(_runtime, pills, PillWhite);
                 yield return new WaitForSeconds(0.45f);
                 yield return PillPressVisuals.SlideToTray(_runtime, spawned);
             }
+            if (session != _session)
+                yield break; // closed meanwhile: Close already redrew the bench
             PillPressVisuals.Refresh(_runtime, true);
             _busy = false;
         }
@@ -285,7 +337,7 @@ namespace DrugsPlus.Stations
             }
         }
 
-        /// <summary>Freshly pressed pills on the die, in the chosen dye.</summary>
+        /// <summary>Freshly pressed pills on the die.</summary>
         public static List<Transform> SpawnPressedPills(StationManager.Runtime runtime, int count, Color dye)
         {
             var list = new List<Transform>();

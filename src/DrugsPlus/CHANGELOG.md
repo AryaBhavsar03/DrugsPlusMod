@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.4
+
+- **Fixed: Percocet dropped at the Packaging Station Mk II** often lay in the baggie without being packed, so it had to be put in by hand. Dropped tablets now pack into baggies and jars like the game's own products.
+- **Percocet sells for more:** base price $175 per pill (was $60). If your MelonPreferences still had the old $60, it moves up too; a price you already set for Percocet in the product manager stays yours to change.
+- **Drying takes a quality tier:** Scored Pods become Dried Pods when the drying rack raises their quality one tier (green star to blue, blue to purple, and so on: 12 in-game hours, less with heaters), instead of after 6 hours.
+- **Stations work like the game's:** the screen sits where the game's station screens do, with the camera at their angle. **BEGIN** now starts every station's work (Cutting Table and Pill Press included): the screen and hotbar go away, the camera moves over the bench and the instructions show at the top of the screen. The screen comes back when you're done, or with Esc.
+- **Cutting Table tools** stay in their grooves on the board. The one at work lifts out, flies over to the pod and back, so they no longer bump into each other or get left lying on the board.
+- **Refinery gauge rebuilt:** a proper dial (0-500 °C, green band straight up at 225-275 °C, red above 300 °C) with a full needle; its needle was mostly hidden inside the dial. The burner knob's marker is fixed too.
+- **Pill Press:** no more die and dye buttons; pills are plain white.
+- **Poppy Seed icon** is as slim as the game's seed vials in the inventory (it was stretched to a square).
+
 ## 0.2.3
 
 - **The poppy is now the game's own plant:** the coca plant, turned into a poppy. Green stems, grey-green leaves, nodding buds that open into red flowers and then swell into pods at its branch tips. The ripe plant carries its pods on its branches, still 8 (12 with PGR), each snipped with trimmers.

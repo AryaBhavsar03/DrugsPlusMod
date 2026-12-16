@@ -115,10 +115,13 @@ namespace DrugsPlus.Dev
                                       slots[input].DoesItemMatchHardFilters(StationSlots.Instance(Ids.FreshPods, 1, EQuality.Standard)),
                 "input takes Fresh/Dried Pods only (Scored Pods go on the drying rack)");
 
-            // Lance three fresh pods.
+            // BEGIN, then lance three fresh pods: the screen and hotbar are hidden meanwhile.
             slots[input].SetStoredItem(StationSlots.Instance(Ids.FreshPods, 6, EQuality.Standard), false);
             yield return new WaitForSeconds(0.8f);
             yield return ctx.Screenshot("20_table_fresh");
+            ctx.Check("table.begin", controller.Begin() && controller.InTask && !ScreenShown(), "BEGIN hides the screen");
+            yield return new WaitForSeconds(0.5f);
+            yield return ctx.Screenshot("20a_table_task");
             for (var i = 0; i < 3; i++)
             {
                 controller.Work();
@@ -132,12 +135,17 @@ namespace DrugsPlus.Dev
             ctx.Check("table.lance", slots.Quantity(input) == 3 && slots.Id(output) == Ids.ScoredPods && slots.Quantity(output) == 3,
                 $"input {slots.Quantity(input)}x {slots.Id(input)}, output {slots.Quantity(output)}x {slots.Id(output)}");
             yield return ctx.Screenshot("21_table_lanced");
+            ctx.Check("table.tools", ToolsAtRest(table), ToolsDetail(table));
+            controller.CancelTask();
+            yield return new WaitForSeconds(0.3f);
+            ctx.Check("table.esc", !controller.InTask && ScreenShown(), "Esc ends the task and the screen is back");
 
             // Scrape five dried pods: four make one gum, the fifth starts the next lump.
             slots[output].ClearStoredInstance(false);
             slots[input].ClearStoredInstance(false);
             slots[input].SetStoredItem(StationSlots.Instance(Ids.CuredPods, 6, EQuality.Premium), false);
             yield return new WaitForSeconds(0.8f);
+            controller.Begin();
             for (var i = 0; i < 5; i++)
             {
                 controller.Work();
@@ -152,12 +160,15 @@ namespace DrugsPlus.Dev
                                       state.Progress == 1 && slots.Quantity(input) == 1,
                 $"output {slots.Quantity(output)}x {slots.Id(output)} ({slots.Quality(output)}), lump {state.Progress}/{Config.CuredPodsPerGum.Value}, input {slots.Quantity(input)}");
             yield return ctx.Screenshot("22_table_scraped");
+            controller.CancelTask();
+            yield return new WaitForSeconds(0.3f);
 
             // Fresh pods can't be lanced into an output full of gum.
             slots[input].ClearStoredInstance(false);
             slots[input].SetStoredItem(StationSlots.Instance(Ids.FreshPods, 2, EQuality.Standard), false);
             yield return new WaitForSeconds(0.3f);
-            ctx.Check("table.blocked", controller.Problem()?.StartsWith("Take the") == true && !controller.Work(), controller.Problem() ?? "no problem reported");
+            ctx.Check("table.blocked", controller.Problem()?.StartsWith("Take the") == true && !controller.Begin() && !controller.Work(), controller.Problem() ?? "no problem reported");
+            yield return ctx.Screenshot("22c_table_screen");
             StationManager.Exit();
             yield return new WaitForSeconds(0.5f);
 
@@ -167,6 +178,37 @@ namespace DrugsPlus.Dev
             File.WriteAllText(SharedFile(ctx), JsonSerializer.Serialize(new Shared { TableGuid = table.Guid, TableProgress = state.Progress, TableCount = state.Slot(input).Quantity }));
             var buildable = table.Root.GetComponent<BuildableItem>();
             ctx.Check("table.nopickup", buildable != null && !buildable.CanBeDestroyed(out var reason), "a station with contents can't be picked up");
+        }
+
+        private static bool ScreenShown()
+        {
+            var screen = GameObject.Find("DrugsPlusStationInterface");
+            var canvas = screen != null ? screen.GetComponent<Canvas>() : null;
+            return canvas != null && canvas.enabled;
+        }
+
+        /// <summary>After working, both tools are back in their grooves (a tool left out was the old bug).</summary>
+        private static bool ToolsAtRest(StationManager.Runtime table) => ToolOffsets(table).All(d => d < 0.01f);
+
+        private static string ToolsDetail(StationManager.Runtime table) =>
+            string.Join(", ", ToolOffsets(table).Select(d => $"{d * 100f:0.0} cm from rest")) + $" (lance/scraper apart {ToolGap(table) * 100f:0.0} cm)";
+
+        private static IEnumerable<float> ToolOffsets(StationManager.Runtime table)
+        {
+            var prefab = Content.ModAssets.Prefab("DP_CuttingTable");
+            foreach (var name in new[] { "Tool_Lance", "Tool_Scraper" })
+            {
+                var tool = StationModels.Find(table.Root.transform, name);
+                var rest = prefab != null ? StationModels.Find(prefab.transform, name) : null;
+                yield return tool != null && rest != null ? Vector3.Distance(tool.localPosition, rest.localPosition) : 1f;
+            }
+        }
+
+        private static float ToolGap(StationManager.Runtime table)
+        {
+            var a = StationModels.Find(table.Root.transform, "Tool_Lance");
+            var b = StationModels.Find(table.Root.transform, "Tool_Scraper");
+            return a != null && b != null ? Vector3.Distance(a.position, b.position) : 0f;
         }
 
         private static IEnumerator WaitIdle(CuttingTableController controller)
@@ -195,8 +237,9 @@ namespace DrugsPlus.Dev
             ctx.Check("refinery.loaded", RefineryLogic.Loaded(slots) && RefineryLogic.Problem(slots, state) == null, "gum, acid and gasoline in their slots");
             yield return ctx.Screenshot("25_refinery_loaded");
 
-            // BEGIN, then each bench step as the player would do it (the knob held perfectly).
+            // BEGIN (the screen goes away), then each bench step as the player would do it (the knob held perfectly).
             controller.DebugStep();
+            ctx.Check("refinery.task", controller.InTask && !ScreenShown(), "BEGIN hides the screen");
             var shots = new[] { "26_refinery_gum", "27_refinery_acid", "28_refinery_fuel", "29_refinery_knob" };
             for (var step = 0; step < 4; step++)
             {
@@ -221,6 +264,7 @@ namespace DrugsPlus.Dev
                 for (var t = 0f; t < 8f && controller.Busy; t += 0.1f)
                     yield return new WaitForSeconds(0.1f);
             }
+            ctx.Check("refinery.screen", !controller.InTask && ScreenShown(), "the screen is back once it cooks");
             ctx.Check("refinery.start", state.Stage == RefineryStage.Cooking && slots.Quantity(RefineryLogic.Gum) == 0 && slots.Quantity(RefineryLogic.Acid) == 0 &&
                                         slots.Quantity(RefineryLogic.Fuel) == 0 && state.Count == Config.RefineryPowderPerBatch.Value,
                 $"{state.Stage}, {state.Count} Base Powder coming (temperature {state.Score:P0})");
@@ -237,7 +281,7 @@ namespace DrugsPlus.Dev
             yield return new WaitForSeconds(0.5f);
         }
 
-        /// <summary>Pill Press: load, pick a die and dye, pull the lever twice.</summary>
+        /// <summary>Pill Press: load, BEGIN, pull the lever twice (the task ends when the powder runs out).</summary>
         private static IEnumerator PillPress(HarnessContext ctx, StationManager.Runtime press)
         {
             StationManager.Enter(press);
@@ -252,12 +296,9 @@ namespace DrugsPlus.Dev
             var state = press.State;
             slots[PillPressLogic.Powder].SetStoredItem(StationSlots.Instance(Ids.BasePowder, 2, EQuality.Premium), false);
             slots[PillPressLogic.Filler].SetStoredItem(StationSlots.Instance(Ids.Game.Paracetamol, 2, EQuality.Standard), false);
-            PressCosmetics.NextDie(state);
-            PressCosmetics.NextDye(state);
-            ctx.Check("press.cosmetics", PressCosmetics.DieName(state) == "DP" && PressCosmetics.Dye(state).Name == "Pale blue",
-                $"{PressCosmetics.DieName(state)} / {PressCosmetics.Dye(state).Name}");
             yield return new WaitForSeconds(0.8f);
             yield return ctx.Screenshot("32_press_loaded");
+            ctx.Check("press.begin", controller.Begin() && controller.InTask && !ScreenShown(), "BEGIN hides the screen");
 
             var before = Registry.GetItem(Ids.Percocet) != null;
             MelonLoader.MelonCoroutines.Start(controller.DebugPull());
@@ -271,6 +312,8 @@ namespace DrugsPlus.Dev
                                      slots.Quantity(PillPressLogic.Powder) == 0 && slots.Quality(PillPressLogic.Output) == EQuality.Premium,
                 $"{pills}x {slots.Id(PillPressLogic.Output)} ({slots.Quality(PillPressLogic.Output)})");
             ctx.Check("press.discovered", NativeProductManager.DiscoveredProducts.ToArray().Any(p => p != null && p.ID == Ids.Percocet));
+            yield return new WaitForSeconds(0.6f);
+            ctx.Check("press.taskend", !controller.InTask && ScreenShown(), "out of powder: the screen is back");
             yield return ctx.Screenshot("34_press_done");
             StationManager.Exit();
             yield return new WaitForSeconds(0.5f);

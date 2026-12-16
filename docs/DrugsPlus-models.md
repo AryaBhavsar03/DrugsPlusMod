@@ -70,24 +70,24 @@ Conventions for the parts: metres, origin at the station's bottom centre. `dp_st
 | Part / anchor | Where | Notes |
 |---|---|---|
 | tool rest | (0, 0.98, -0.03) | wooden block with two grooves |
-| `Tool_Lance`, `Tool_Scraper` | on the rest | moving: the needed one waits raised in front of the rest; the click animations move them. Working end along local -z |
+| `Tool_Lance`, `Tool_Scraper` | in the rest's grooves | moving: the one at work lifts straight up, flies over to the pod at 13 cm above the table and back; the other never moves. Their rest poses are taken from the model. Working end along local -z |
 | `Anchor_InTray` / `Anchor_OutTray` | (+0.48, 0.97, 0) / (-0.48, 0.97, 0) | input on the player's left, output on the right (the game's trays sit there) |
-| `Anchor_ToolReady` | (0, 1.03, 0.1) | where the needed tool waits |
-| `Anchor_Camera` | (0, 1.47, 0.6) | looks at (0, 0.95, -0.02) |
+| `Anchor_ToolReady` | (0, 1.03, 0.1) | no longer used |
+| `Anchor_Camera` | (0, 1.47, 0.6) | the task view (after BEGIN); looks at (0, 0.95, -0.02). The screen view is set in code (`StationManager.CreateScreenView`) |
 
 **Refinery** (table 1.5 × 1.0 m, 3×2 cells)
 
 | Part / anchor | Where | Notes |
 |---|---|---|
-| burner, pot, fuel tank, gauge, timer box, enamel dish | burner at (0.1, -, -0.08) | static |
+| burner, pot, fuel tank, gauge, timer box, enamel dish | burner at (0.1, -, -0.08) | static. The gauge (0.36, 1.135, 0.1) faces the player: dial 0-500 °C over 250°, clockwise, 250 °C straight up (`gauge_angle`), ticks every 50 °C, green band 225-275 °C, red above 300 °C; a copper line runs to the burner |
 | `Pot_Lid` | hinged at the back of the pot rim | opens for the gum |
-| `Burner_Knob`, `Gauge_Needle` | front of the burner / gauge dial | turn about local z |
+| `Burner_Knob`, `Gauge_Needle` | front of the burner / gauge dial | turn about local z (positive = clockwise for the player). The needle points up at rest (250 °C) |
 | `Flame` | on the burner ring | shown while heating and cooking; made to glow in code |
 | `Anchor_GumDish`, `Anchor_AcidSpot`, `Anchor_FuelSpot` | front middle / back right / left | where the gum, Acid bottle and Gasoline can stand |
 | `Anchor_PotCenter`, `Anchor_FuelCap` | pot / tank filler | pour targets |
 | `Anchor_Timer` | timer screen | a TextMeshPro countdown is added here (the game's seven-segment font) |
 | `Anchor_OutTray` | (-0.45, 0.97, 0.08) | the game's tray; Base Powder bags |
-| `Anchor_Camera` | (0.02, 1.66, 0.98) | looks at (0.02, 1.02, -0.06) |
+| `Anchor_Camera` | (0.02, 1.66, 0.98) | the task view; looks at (0.02, 1.02, -0.06) |
 
 **Pill Press** (table 1.0 × 0.5 m, 2×1 cells)
 
@@ -100,7 +100,7 @@ Conventions for the parts: metres, origin at the station's bottom centre. `dp_st
 | `Anchor_Die` | top of the die plate | pressed pills appear here |
 | `Anchor_PowderSpot`, `Anchor_FillerSpot` | left of the press | powder bag, Paracetamol box |
 | `Anchor_OutTray` | (-0.3, 0.97, 0.04) | the game's tray (scaled 0.62); pill piles |
-| `Anchor_Camera` | (0, 1.8, 1.02) | looks at (0, 1.14, -0.03) |
+| `Anchor_Camera` | (0, 1.74, 0.86) | the task view; looks at (0, 1.13, -0.03) |
 
 ## Materials
 

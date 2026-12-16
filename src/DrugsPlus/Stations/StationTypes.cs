@@ -64,7 +64,7 @@ namespace DrugsPlus.Stations
         /// <summary>Score of the last minigame, 0-1 (informational).</summary>
         public float Score { get; set; }
 
-        /// <summary>Pill Press only: selected stamp die and dye colour (cosmetic; see PressCosmetics).</summary>
+        /// <summary>Pill Press, up to 0.2.3: the stamp die and dye picked (cosmetic, no longer used; kept so old saves load).</summary>
         public int Die { get; set; }
         public int Dye { get; set; }
 

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
@@ -17,7 +17,8 @@ namespace DrugsPlus.Stations
     /// <summary>
     /// Gives placed stations their behaviour, the way the game's own stations work: an interaction prompt; using it
     /// moves the camera to the station (Anchor_Camera), frees the cursor and opens the station's game-style screen with
-    /// the hotbar, and the station's controller runs the in-world interactions. Esc leaves.
+    /// the hotbar. BEGIN starts the station's task (the in-world interactions, run by its controller). Esc ends a
+    /// task, or leaves.
     /// Station contents live in DrugsPlusStationSave, keyed by the station's GUID, and show on the station's bench.
     /// </summary>
     internal static class StationManager
@@ -29,7 +30,8 @@ namespace DrugsPlus.Stations
             public string Guid;
             public StationKind Kind;
             public GameObject Root;
-            public Transform CameraAnchor;
+            public Transform CameraAnchor; // the task view (Anchor_Camera): over the bench
+            public Transform ScreenAnchor; // the station screen's view, like the game's stations
             public InteractionPrompt Prompt;
             public string Shown; // the contents last drawn on the bench
             public StationState State => DrugsPlusStationSave.Get(Guid, Kind);
@@ -81,6 +83,7 @@ namespace DrugsPlus.Stations
                 Root = root,
                 CameraAnchor = StationModels.Find(root.transform, "Anchor_Camera"),
             };
+            runtime.ScreenAnchor = CreateScreenView(runtime);
             try
             {
                 runtime.Prompt = CreatePrompt(runtime);
@@ -163,8 +166,14 @@ namespace DrugsPlus.Stations
             var keyboard = Keyboard.current;
             if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
             {
-                Exit();
-                return;
+                // As at the game's stations: Esc during a task goes back to the station's screen; on the screen it leaves.
+                if (_controller != null && _controller.InTask)
+                    _controller.CancelTask();
+                else
+                {
+                    Exit();
+                    return;
+                }
             }
             _controller?.Tick();
         }
@@ -208,13 +217,46 @@ namespace DrugsPlus.Stations
             _active = null;
         }
 
+        /// <summary>
+        /// Where the camera sits while the station's screen is open: like the game's stations (measured: 1.4-1.6 m up,
+        /// about 0.85 m in front, looking down only 14-20 degrees), so the screen sits over the station the same way.
+        /// BEGIN moves to the task view (Anchor_Camera, steeper, over the bench).
+        /// </summary>
+        private static Transform CreateScreenView(Runtime runtime)
+        {
+            var task = runtime.CameraAnchor;
+            if (task == null || task.parent == null)
+                return null;
+            var (position, pitch) = runtime.Kind switch
+            {
+                StationKind.CuringTable => (new Vector3(0f, 1.48f, 0.85f), 17f),
+                StationKind.Refinery => (new Vector3(0.02f, 1.52f, 1.1f), 17f),
+                _ => (new Vector3(0f, 1.55f, 0.9f), 15f),
+            };
+            var view = new GameObject("DP_ScreenView").transform;
+            view.SetParent(task.parent, false);
+            view.localPosition = position;
+            var a = pitch * Mathf.Deg2Rad;
+            view.localRotation = Quaternion.LookRotation(new Vector3(0f, -Mathf.Sin(a), -Mathf.Cos(a)), Vector3.up);
+            return view;
+        }
+
+        /// <summary>The station's task started (true) or ended (false): the camera moves between the two views.</summary>
+        public static void SetTaskView(bool task)
+        {
+            var anchor = _active == null ? null : task ? _active.CameraAnchor : _active.ScreenAnchor ?? _active.CameraAnchor;
+            if (anchor != null && PlayerCamera.Instance != null)
+                PlayerCamera.Instance.OverrideTransform(anchor.position, anchor.rotation, 0.3f, false);
+        }
+
         private static void EnterStationView(Runtime runtime)
         {
             var camera = PlayerCamera.Instance;
             if (camera != null)
             {
-                if (runtime.CameraAnchor != null)
-                    camera.OverrideTransform(runtime.CameraAnchor.position, runtime.CameraAnchor.rotation, 0.3f, false);
+                var view = runtime.ScreenAnchor ?? runtime.CameraAnchor;
+                if (view != null)
+                    camera.OverrideTransform(view.position, view.rotation, 0.3f, false);
                 camera.SetCanLook(false);
                 camera.FreeMouse(true);
                 camera.AddActiveUIElement(UiElementName);

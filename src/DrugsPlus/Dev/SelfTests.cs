@@ -92,6 +92,9 @@ namespace DrugsPlus.Dev
             // v2: Scored Pods dry on the game's drying rack (one batch left half-dried for stage 2).
             yield return DryingTests.Run(ctx);
 
+            // Percocet at the game's Packaging Station Mk II (DROP into baggies and a jar).
+            yield return PackagingTests.Run(ctx);
+
             // Phase 4: Walter Greene (checked, shown, then unlocked; the unlock is saved for stage 2).
             yield return NpcTests.Stage1(ctx);
 

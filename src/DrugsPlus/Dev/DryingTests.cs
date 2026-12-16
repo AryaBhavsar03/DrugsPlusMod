@@ -17,7 +17,7 @@ using Object = UnityEngine.Object;
 namespace DrugsPlus.Dev
 {
     /// <summary>
-    /// v2: Scored Pods dry on the game's Drying Rack and come off as Dried Pods after DryingHours; a long time skip
+    /// v2: Scored Pods dry on the game's Drying Rack and come off as Dried Pods one quality tier up; a long time skip
     /// (sleeping) works too; a batch left half-dried survives the save.
     /// </summary>
     internal static class DryingTests
@@ -55,15 +55,16 @@ namespace DrugsPlus.Dev
             if (op == null)
                 yield break;
 
-            // 2. Still Scored Pods just before DryingHours, Dried Pods just after; the quality is kept.
-            var target = DryingRackPatches.DryingMinutes;
-            for (var i = 0; i < 2000 && op.Time < target - 3; i++)
+            // 2. Still Scored Pods just before the rack raises their quality, Dried Pods one tier up right after.
+            var tier = DryingRack.DRY_MINS_PER_TIER;
+            for (var i = 0; i < 2000 && op.Time < tier - 3; i++)
                 rack.OnMinPass();
             var before = op.ItemID;
+            var beforeAt = op.Time;
             for (var i = 0; i < 20 && op.ItemID == Ids.ScoredPods; i++)
                 rack.OnMinPass();
-            ctx.Check("rack.dries", before == Ids.ScoredPods && op.ItemID == Ids.CuredPods && op.GetQuality() == EQuality.Standard,
-                $"{before} at {target - 3} min, {op.ItemID} at {op.Time:0} min, quality {op.GetQuality()}");
+            ctx.Check("rack.dries", before == Ids.ScoredPods && op.ItemID == Ids.CuredPods && op.GetQuality() == EQuality.Premium,
+                $"{before} at {beforeAt:0} min, {op.ItemID} after the tier ({op.GetQuality()}, was Standard)");
             yield return new WaitForSeconds(0.5f);
             yield return Frame(ctx, rack, "24_rack_dried");
 
@@ -86,12 +87,35 @@ namespace DrugsPlus.Dev
                 rack.RemoveOperation(IndexOf(rack, skipped));
             }
 
-            // 5. A batch half way through drying, saved for stage 2.
+            // 5. Heavenly pods can't go up a tier: they are dry after the same time, still Heavenly. (At its target
+            // quality the rack takes a batch down by itself: they may already be in the output.)
+            yield return Hang(rack, 2, hung, EQuality.Heavenly);
+            var top = hung[0];
+            if (top != null)
+            {
+                for (var i = 0; i < 2000 && top.ItemID == Ids.ScoredPods && top.Time < tier - 5; i++)
+                    rack.OnMinPass();
+                var early = top.ItemID;
+                for (var i = 0; i < 20 && IndexOf(rack, top) >= 0 && top.Time > 1f; i++)
+                    rack.OnMinPass();
+                yield return new WaitForSeconds(0.5f);
+                var hanging = IndexOf(rack, top) >= 0;
+                var output = rack.OutputSlot.ItemInstance?.TryCast<Il2CppScheduleOne.ItemFramework.QualityItemInstance>();
+                var id = hanging ? top.ItemID : output?.ID;
+                var quality = hanging ? top.GetQuality() : output?.Quality;
+                ctx.Check("rack.heavenly", early == Ids.ScoredPods && id == Ids.CuredPods && quality == EQuality.Heavenly,
+                    $"{early} near the tier, then {id} ({quality}) {(hanging ? "still hanging" : "taken down by the rack")}");
+                if (hanging)
+                    rack.RemoveOperation(IndexOf(rack, top));
+                rack.OutputSlot.ClearStoredInstance(false);
+            }
+
+            // 6. A batch half way through drying, saved for stage 2.
             yield return Hang(rack, 4, hung);
             var saved = hung[0];
             if (saved != null)
             {
-                for (var i = 0; i < 2000 && saved.Time < target / 2f; i++)
+                for (var i = 0; i < 2000 && saved.Time < tier / 2f; i++)
                     rack.OnMinPass();
                 File.WriteAllText(SharedFile(ctx), JsonSerializer.Serialize(new Shared { RackGuid = rack.GUID.ToString(), Minutes = saved.Time }));
                 ctx.Check("rack.halfway", saved.ItemID == Ids.ScoredPods, $"{saved.ItemID} at {saved.Time:0} min");
@@ -110,17 +134,17 @@ namespace DrugsPlus.Dev
             if (!ctx.Check("reload.rack", op != null && op.Time >= shared.Minutes - 1f && op.Time < shared.Minutes + 90f,
                     op != null ? $"{op.Quantity}x {op.ItemID} at {op.Time:0} min (saved at {shared.Minutes:0})" : "no Scored Pods on the rack"))
                 return;
-            rack.OnTimePass(DryingRackPatches.DryingMinutes);
+            rack.OnTimePass(DryingRack.DRY_MINS_PER_TIER);
             ctx.Check("reload.rack.dries", op.ItemID == Ids.CuredPods, op.ItemID);
         }
 
         private static string _lastHang = "";
 
         /// <summary>Puts pods in the rack's input and hangs them (the rack creates the batch a moment later, over the network).</summary>
-        private static IEnumerator Hang(DryingRack rack, int quantity, DryingOperation[] result)
+        private static IEnumerator Hang(DryingRack rack, int quantity, DryingOperation[] result, EQuality quality = EQuality.Standard)
         {
             result[0] = null;
-            var pods = Registry.GetItem(Ids.ScoredPods).GetDefaultInstance(quantity);
+            var pods = Stations.StationSlots.Instance(Ids.ScoredPods, quantity, quality);
             var filter = new ItemFilter_Dryable().DoesItemMatchFilter(pods);
             var dryable = ItemFilter_Dryable.IsItemDryable(pods);
             var hard = rack.InputSlot.DoesItemMatchHardFilters(pods);

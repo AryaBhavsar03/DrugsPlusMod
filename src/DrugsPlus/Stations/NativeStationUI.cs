@@ -19,7 +19,10 @@ namespace DrugsPlus.Stations
     /// A station screen that is the game's own: a copy of the Lab Oven's interface (same canvas, fonts, shaded panels,
     /// item slots, error text and BEGIN button) with its logic removed. The slots are bound to the station's ItemSlots,
     /// so items move between the hotbar and the station exactly as at any game station: drag and drop, shift-click to
-    /// quick-move, right-click to split.
+    /// quick-move, right-click to split. It sits where the game's station screens do (the Lab Oven's own layout).
+    ///
+    /// BEGIN starts the station's task, as at the game's stations: the screen and the hotbar go away, the task's
+    /// instructions show at the top of the screen (the game's task text), and the screen comes back when the task ends.
     /// </summary>
     internal sealed class NativeStationUI
     {
@@ -35,13 +38,16 @@ namespace DrugsPlus.Stations
         private readonly Image _progressFrom;
         private readonly Image _progressTo;
         private Action _onBegin;
+        private ItemSlot[] _slots = new ItemSlot[0];
+        private string _taskText;
 
         public ItemSlotUI[] SlotUIs { get; }
         public bool Valid => _root != null;
 
+        public bool InTask { get; private set; }
+
         /// <param name="slots">Label and x position (pixels from the centre) of each slot, in station slot order.</param>
-        /// <param name="raise">Moves the whole screen up (pixels), to keep the station's trays in view.</param>
-        public NativeStationUI(string title, (string Label, float X)[] slots, bool beginButton, float raise = 0f)
+        public NativeStationUI(string title, (string Label, float X)[] slots, bool beginButton)
         {
             var template = LabOvenCanvas.Instance;
             if (template == null)
@@ -122,15 +128,6 @@ namespace DrugsPlus.Stations
                 beginTransform.gameObject.SetActive(beginButton);
             }
 
-            if (raise != 0f && _container != null)
-            {
-                for (var i = 0; i < _container.transform.childCount; i++)
-                {
-                    var child = _container.transform.GetChild(i).GetComponent<RectTransform>();
-                    if (child != null)
-                        child.anchoredPosition += new Vector2(0f, raise);
-                }
-            }
 
             var raycaster = _root.GetComponent<GraphicRaycaster>();
             if (raycaster != null && ItemUIManager.Instance != null)
@@ -140,48 +137,14 @@ namespace DrugsPlus.Stations
 
         public void OnBegin(Action action) => _onBegin = action;
 
-        /// <summary>A button in the screen's own style (a copy of its BEGIN button) at (x, BEGIN's y + yOffset).</summary>
-        public sealed class UIButton
-        {
-            public Button Button;
-            public TextMeshProUGUI Label;
-
-            public void Set(string text, bool interactable = true)
-            {
-                if (Label != null && Label.text != text)
-                    Label.text = text;
-                if (Button != null)
-                    Button.interactable = interactable;
-            }
-        }
-
-        public UIButton AddButton(string label, float x, float yOffset, float width, Action action)
-        {
-            var source = Find("Container/BeginButton");
-            if (source == null)
-                return new UIButton();
-            var copy = Object.Instantiate(source.gameObject, source.parent, false);
-            copy.name = "DP_Button";
-            copy.SetActive(true);
-            var rect = copy.GetComponent<RectTransform>();
-            rect.anchoredPosition = new Vector2(x, rect.anchoredPosition.y + yOffset);
-            rect.sizeDelta = new Vector2(width, rect.sizeDelta.y);
-            var button = copy.GetComponent<Button>();
-            button.onClick = new Button.ButtonClickedEvent();
-            button.onClick.AddListener((UnityEngine.Events.UnityAction)(System.Action)(() => action?.Invoke()));
-            var text = copy.GetComponentsInChildren<TextMeshProUGUI>(true).FirstOrDefault(t => t.name == "Text (TMP)");
-            var result = new UIButton { Button = button, Label = text };
-            result.Set(label);
-            return result;
-        }
-
         /// <summary>Shows the screen with its slots bound, and lets items move between them and the player's inventory.</summary>
         public void Show(ItemSlot[] slots)
         {
             if (!Valid)
                 return;
-            for (var i = 0; i < SlotUIs.Length && i < slots.Length; i++)
-                SlotUIs[i]?.AssignSlot(slots[i]);
+            _slots = slots ?? new ItemSlot[0];
+            for (var i = 0; i < SlotUIs.Length && i < _slots.Length; i++)
+                SlotUIs[i]?.AssignSlot(_slots[i]);
             if (_canvas != null)
                 _canvas.enabled = true;
             _root.SetActive(true);
@@ -191,7 +154,7 @@ namespace DrugsPlus.Stations
             if (ui != null && PlayerInventory.Instance != null)
             {
                 var station = new Il2CppSystem.Collections.Generic.List<ItemSlot>();
-                foreach (var slot in slots)
+                foreach (var slot in _slots)
                     station.Add(slot);
                 ui.SetDraggingEnabled(true);
                 ui.EnableQuickMove(PlayerInventory.Instance.GetAllInventorySlots(), station);
@@ -202,6 +165,12 @@ namespace DrugsPlus.Stations
         {
             if (!Valid)
                 return;
+            if (InTask)
+            {
+                InTask = false;
+                HideTaskText();
+                PlayerInventory.Instance?.SetInventoryEnabled(true);
+            }
             foreach (var slotUi in SlotUIs)
                 slotUi?.ClearSlot();
             _container?.SetActive(false);
@@ -215,14 +184,63 @@ namespace DrugsPlus.Stations
             }
         }
 
+        /// <summary>BEGIN pressed: the screen and the hotbar go away while the player works the station.</summary>
+        public void BeginTask(string instructions)
+        {
+            if (!Valid || InTask)
+                return;
+            InTask = true;
+            _container?.SetActive(false);
+            if (_canvas != null)
+                _canvas.enabled = false;
+            var ui = ItemUIManager.Instance;
+            if (ui != null)
+            {
+                ui.DisableQuickMove();
+                ui.SetDraggingEnabled(false);
+            }
+            PlayerInventory.Instance?.SetInventoryEnabled(false);
+            StationManager.SetTaskView(true);
+            _taskText = null;
+            SetInstructions(instructions);
+        }
+
+        /// <summary>The task is over (done or cancelled): back to the station's screen.</summary>
+        public void EndTask()
+        {
+            if (!Valid || !InTask)
+                return;
+            InTask = false;
+            HideTaskText();
+            PlayerInventory.Instance?.SetInventoryEnabled(true);
+            StationManager.SetTaskView(false);
+            Show(_slots);
+        }
+
+        private void HideTaskText()
+        {
+            _taskText = null;
+            HUD.Instance?.HideTopScreenText();
+        }
+
         public void Destroy()
         {
             if (_root != null)
                 Object.Destroy(_root);
         }
 
+        /// <summary>The screen's instruction line; during a task, the game's task text at the top of the screen.</summary>
         public void SetInstructions(string text)
         {
+            if (InTask)
+            {
+                if (text != _taskText)
+                {
+                    _taskText = text;
+                    HUD.Instance?.ShowTopScreenText(text);
+                }
+                return;
+            }
             if (_instructions != null && _instructions.text != text)
                 _instructions.text = text;
         }

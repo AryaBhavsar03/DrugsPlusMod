@@ -128,10 +128,10 @@ namespace DrugsPlus.Stations
     }
 
     /// <summary>
-    /// Refinery. Load the slots (4 Raw Opium Gum, Acid, Gasoline), press BEGIN, then on the bench: click the gum
-    /// into the pot, click the acid to pour it, click the gasoline to fill the burner, and hold the burner knob to keep
-    /// the gauge needle in the green for a few seconds. Then it cooks on its own (flame, timer on the box); the Base
-    /// Powder lands in the output.
+    /// Refinery. Load the slots (4 Raw Opium Gum, Acid, Gasoline) and press BEGIN: the screen goes away and on the
+    /// bench you click the gum into the pot, hold the acid to pour it, hold the gasoline to fill the burner, and hold
+    /// the burner knob to keep the pot at 225-275 °C for 2 seconds. Then the screen is back and it cooks on its own
+    /// (flame, timer on the box); the Base Powder lands in the output. Esc during the bench steps cancels them.
     /// </summary>
     internal sealed class RefineryController : IStationController
     {
@@ -145,14 +145,17 @@ namespace DrugsPlus.Stations
         private bool _busy;
         private Transform _hovered;
 
+        private int _session; // bumped when a task is cancelled: its running animations stop
+
         public StationSlots Slots => _slots;
         public bool Busy => _busy || _step != Step.Idle;
+        public bool InTask => _ui != null && _ui.InTask;
 
         public void Open(StationManager.Runtime runtime)
         {
             _runtime = runtime;
             _slots = new StationSlots(runtime.State, RefineryLogic.Accepted);
-            _ui = new NativeStationUI("Refinery", new[] { ("Gum", -225f), ("Acid", -75f), ("Gasoline", 75f), ("Output", 225f) }, true, 240f);
+            _ui = new NativeStationUI("Refinery", new[] { ("Gum", -225f), ("Acid", -75f), ("Gasoline", 75f), ("Output", 225f) }, true);
             _ui.OnBegin(Begin);
             _ui.Show(_slots.Slots);
             RefineryVisuals.Refresh(runtime, true);
@@ -204,7 +207,7 @@ namespace DrugsPlus.Stations
                 case Step.Gum:
                     _ui.SetInstructions("Click the gum to drop it in the pot");
                     _ui.SetBegin(false, false);
-                    Pick(RefineryVisuals.GumPrefix, t => MelonCoroutines.Start(GumIntoPot()));
+                    Pick(RefineryVisuals.GumPrefix, t => MelonCoroutines.Start(GumIntoPot(_session)));
                     break;
                 case Step.Acid:
                     PourStep(RefineryVisuals.AcidName, true, Step.Fuel, "Hold the acid to pour it into the pot");
@@ -228,10 +231,27 @@ namespace DrugsPlus.Stations
             foreach (var slot in _slots.Slots)
                 slot.SetIsRemovalLocked(true);
             _step = Step.Gum;
+            _ui.BeginTask("Click the gum to drop it in the pot");
+        }
+
+        /// <summary>Esc during the bench steps: everything goes back where it was, and the screen comes back.</summary>
+        public void CancelTask()
+        {
+            if (!InTask)
+                return;
+            if (_step != Step.Idle)
+                Cancel();
+            CursorManager.Instance?.SetCursorAppearance(CursorManager.ECursorType.Default);
+            _ui.EndTask();
         }
 
         private void Cancel()
         {
+            _session++;
+            _busy = false;
+            var lid = RefineryVisuals.Anchor(_runtime, "Pot_Lid");
+            if (lid != null)
+                lid.localRotation = Quaternion.identity;
             if (_pour != null)
             {
                 SetStream(_pour, false);
@@ -292,7 +312,7 @@ namespace DrugsPlus.Stations
                 return false;
             switch (_step)
             {
-                case Step.Gum: MelonCoroutines.Start(GumIntoPot()); return true;
+                case Step.Gum: MelonCoroutines.Start(GumIntoPot(_session)); return true;
                 case Step.Acid:
                 case Step.Fuel: _debugHold = true; return true; // held until the pour is done
                 case Step.Heat: _debugPerfectHeat = true; return true;
@@ -302,7 +322,7 @@ namespace DrugsPlus.Stations
 
         private bool _debugPerfectHeat;
 
-        private IEnumerator GumIntoPot()
+        private IEnumerator GumIntoPot(int session)
         {
             _busy = true;
             var lid = RefineryVisuals.Anchor(_runtime, "Pot_Lid");
@@ -310,10 +330,14 @@ namespace DrugsPlus.Stations
             yield return Turn(lid, Quaternion.Euler(-105f, 0f, 0f), 0.25f);
             foreach (var lump in RefineryVisuals.Props(_runtime, RefineryVisuals.GumPrefix))
             {
+                if (session != _session)
+                    yield break;
                 MelonCoroutines.Start(Fly(lump, pot + Vector3.up * 0.02f, 0.35f, 0.18f, true));
                 yield return new WaitForSeconds(0.12f);
             }
             yield return new WaitForSeconds(0.4f);
+            if (session != _session)
+                yield break; // cancelled meanwhile
             _busy = false;
             _step = Step.Acid;
         }
@@ -549,6 +573,7 @@ namespace DrugsPlus.Stations
             CursorManager.Instance?.SetCursorAppearance(CursorManager.ECursorType.Default);
             StationSounds.Play(StationSound.Button, _runtime.Root.transform.position);
             RefineryVisuals.Refresh(_runtime, true);
+            _ui.EndTask(); // back to the screen, which shows the batch cooking
             MelonLogger.Msg($"Refinery started: {_runtime.State.Count} Base Powder (heat score {score:P0}).");
         }
 
@@ -733,8 +758,8 @@ namespace DrugsPlus.Stations
 
         /// <summary>
         /// Per frame while open (and on refresh): the flame (its size and the game's burner colours, orange when low to
-        /// blue when full), the knob (turned by the gas dial), the gauge needle (the temperature: its green arc is
-        /// 225-275 °C) and the cook timer. <paramref name="heat"/> is the heating step in progress, if any.
+        /// blue when full), the knob (turned by the gas dial), the gauge needle (the temperature: its green band is
+        /// 225-275 °C, straight up) and the cook timer. <paramref name="heat"/> is the heating step in progress, if any.
         /// </summary>
         public static void Animate(StationManager.Runtime runtime, StationState s, HeatModel heat)
         {
@@ -751,7 +776,7 @@ namespace DrugsPlus.Stations
             }
             var needle = Anchor(runtime, "Gauge_Needle");
             if (needle != null)
-                needle.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(110f, -110f, GaugeFraction(celsius)));
+                needle.localRotation = Quaternion.Euler(0f, 0f, GaugeAngle(celsius));
             var knob = Anchor(runtime, "Burner_Knob");
             if (knob != null)
                 knob.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(0f, -150f, dial));
@@ -781,17 +806,11 @@ namespace DrugsPlus.Stations
             ? Color.Lerp(new Color(1f, 0.577f, 0f), new Color(0.884f, 0.398f, 0.351f), dial * 2f)
             : Color.Lerp(new Color(0.884f, 0.398f, 0.351f), new Color(0.297f, 0.555f, 1f), (dial - 0.5f) * 2f);
 
-        /// <summary>Needle position (0-1 of its sweep) for a temperature: the dial's painted green arc (59-77% of the
-        /// sweep) is 225-275 °C.</summary>
-        private static float GaugeFraction(float celsius)
-        {
-            const float low = HeatModel.CookTemperature - HeatModel.Tolerance, high = HeatModel.CookTemperature + HeatModel.Tolerance;
-            if (celsius <= low)
-                return Mathf.Lerp(0f, 0.59f, celsius / low);
-            if (celsius <= high)
-                return Mathf.Lerp(0.59f, 0.77f, (celsius - low) / (high - low));
-            return Mathf.Lerp(0.77f, 1f, (celsius - high) / (HeatModel.MaxTemperature - high));
-        }
+        /// <summary>Needle angle for a temperature: the dial (dp_stations.py, gauge_angle) runs 0-500 °C over 250
+        /// degrees, clockwise as the player sees it (a positive turn about the needle's z), with 250 °C straight up in
+        /// its green band (225-275 °C).</summary>
+        internal static float GaugeAngle(float celsius) =>
+            -125f + 250f * Mathf.Clamp01(celsius / HeatModel.MaxTemperature);
 
         /// <summary>The copied temperature canvas and the parts it updates.</summary>
         private sealed class Readout

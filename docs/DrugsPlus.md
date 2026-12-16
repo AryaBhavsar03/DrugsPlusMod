@@ -5,7 +5,7 @@ Adds **Percocet** with its own production chain, unlocked in Suburbia through a 
 ```
 Poppy Seed --(pot, ~36 h)--> Poppy Plant: 8 pods (12 with PGR), snipped one by one with trimmers --> Fresh Green Pods
 Cutting Table ($3,500): lance each pod --> Scored Pods
-Drying Rack (the game's, $250): hang them 6 h, the latex darkens --> Dried Pods
+Drying Rack (the game's, $250): hang them until they go up a quality tier (12 h), the latex darkens --> Dried Pods
 Cutting Table: scrape each pod, 4 pods --> 1 Raw Opium Gum
 Refinery ($5,000):  4 Raw Opium Gum + Acid, fuelled by Gasoline --> Base Powder
 Pill Press ($2,500): Base Powder + Paracetamol --> 4 Percocet --(packaging station)--> baggie / jar
@@ -23,7 +23,7 @@ The lancing tool and flat scraper are part of the Cutting Table; they are not se
 | 3. Stations | **Done**, then rebuilt in v2 (below) |
 | 4. Walter Greene (supplier) | **Done**: native supplier in Suburbia, shop, unlock and save/reload verified in-game |
 | 5. Models + icons | **Done**, then reworked in v2 |
-| 6. Polish + release | **Done**: press dies/dyes, station sounds, release zip |
+| 6. Polish + release | **Done**: station sounds, release zip |
 | **v2** native rework | **Done**: harvestable pods with PGR, drying on the game's rack, Cutting Table, game-style station screens and in-world interactions, stations built from the game's own parts and materials. Verified by the self-test; needs a hands-on playtest. |
 
 ## IDs (never change once published)
@@ -51,7 +51,10 @@ From the v2 probe (`Run-SelfTest.ps1 -Suite probe`, `src/DrugsPlus/Dev/Probe.cs`
 - **Plant harvesting:** the coca and weed prefabs carry one harvestable under **each growth site of the final stage** (coca 20 sites, weed 16). When a plant is fully grown the game switches on `BaseYieldQuantity × YieldMultiplier` random sites (`Plant.ActiveHarvestables` holds their indices) and hides the rest; the trimmers snip them one by one. **PGR** is the only yield additive: ×1.5 (Fertilizer +0.3 quality, Speed Grow +0.5 instant growth).
 - `CocaPlant.Harvestable` is a **shared prefab asset**. Editing it changes every coca plant; before v2 DrugsPlus did that by mistake and the game's own coca plants dropped Fresh Green Pods. The poppy now has its own copy (checked by the self-test, `coca.untouched`).
 - **Drying Rack:** each hanging batch is a `DryingOperation` (item ID, quantity, start quality, minutes). The rack adds one quality tier every **720 minutes** (`DryingRack.DRY_MINS_PER_TIER`), resetting the minutes; heaters speed it up to ×1.5. Its input takes what `ItemFilter_Dryable` admits: weed, coca leaves and shrooms. Hanging items are drawn from the item's `StoredItem` and its `HangingAlignment` point.
-- **Station screens** (`LabOvenCanvas`, `BrickPressCanvas`, `MixingStationInterface`): a shaded title and instructions, `ItemSlotUI` slots with labels, a red error line, a BEGIN button, and a cook-progress panel. Moving items is the game's `ItemUIManager` (drag, shift-click quick move). An `ItemSlot` without an owner works for this.
+- **Station screens** (`LabOvenCanvas`, `BrickPressCanvas`, `MixingStationInterface`): a shaded title and instructions, `ItemSlotUI` slots with labels, a red error line, a BEGIN button, and a cook-progress panel. Moving items is the game's `ItemUIManager` (drag, shift-click quick move). An `ItemSlot` without an owner works for this. The layout is centred: title block 69 px above the middle, slots 70 px below, BEGIN 205 px below.
+- **Station cameras** (`-Suite probe-views`): the screen view (`CameraPosition`) is 1.40-1.60 m up and 0.75-0.92 m in front of the station's centre, looking down only 14-20° (packaging 16°, chemistry 14°, lab oven 19.5°, brick press 17°). Tasks move to steeper views (`CameraPosition_Task`, `_Pouring`, `_Stirring`: 19-55°). During a task the screen is closed, the hotbar is hidden, and the instruction shows at the top of the screen (`HUD.ShowTopScreenText`); Esc ends the task.
+- **Packaging Station Mk II** (`-Suite probe-pack`): DROP spawns the product's `FunctionalProduct` at the hopper and lets it fall into the packaging under the nozzle. A packaging packs a product while it is in the trigger in the packaging's middle, slower than `ProductContactMaxVelocity`, for `ProductContactTime` (baggie: 1 m/s, 0.05 s; jar: 0.3 m/s, 0.15 s). It aligns the packed product by the product's `AlignmentPoint`.
+- **Additives:** Speed Grow advances a plant's growth by 50% at once, PGR multiplies the yield by 1.5, Fertilizer adds 0.3 quality. They apply to every plant the same way, the poppy included.
 - **Station parts:** the game's stations stand on a shared **2 × 1 m metal table** (top surface at y 0.97) with **0.47 × 0.57 m steel trays**, and **face +z**. Plain metals and plastics use "WorldspaceUV" materials (`metal_mediumlightgrey_mat`, `metal_mediumgrey_mat`, `metal_mediumdarkgrey_mat`, `metal light black`, `plastic white mat`) that texture by world position. The game's plants use flat, muted colours with smoothness 0.
 - **Grow pots:** the plant's origin sits 0.024 m below the soil surface (air pot and moisture-preserving pot alike), and the coca growth stage is scaled 1.2.
 
@@ -80,25 +83,28 @@ From the 0.2.1 probes (`-Suite probe-seed`, `-Suite probe-portrait`):
 
 Scored Pods hang on the game's own **Drying Rack** (`Growing/DryingRackPatches.cs`):
 - The rack's filter admits Scored and Dried Pods.
-- After `DryingHours` (6 in-game hours, heaters count) the batch's item becomes **Dried Pods**: the latex has darkened. Take them down as usual.
-- Everything else is native: the rack's screen, botanists loading it, saving, and the quality tier per 12 hours if you leave them hanging, as with weed.
+- They are dry when the rack raises their **quality one tier** (12 in-game hours, less with heaters), as weed gains its tiers: at that moment the batch becomes **Dried Pods** at the new quality (green star → blue, blue → purple, …). Taken down before that, they are still Scored Pods. Heavenly pods can't go higher: they are dry after the same 12 hours.
+- Everything else is native: the rack's screen (its progress bar is the time to that tier), heaters, botanists loading it, saving.
 
 ## How the stations work
 
 All three are built and behave like the game's own stations:
 - **Built from the game's parts** (`Stations/StationModels.cs`, `GameParts.cs`): the game's metal table narrowed to the station's size, the game's steel tray, and the station's own parts on top (`DP_CuttingTable`, `DP_Refinery`, `DP_PillPress` in the bundle). Our metals and plastics are swapped for the game's materials (`Content/GameMaterials.cs`).
 - **Buildables:** native, made with S1API's `FurnitureCreator`. Footprints are Cutting Table 3×1, Refinery 3×2 and Pill Press 2×1 (0.5 m cells). They're sold at Oscar's Store, locked until Suburbia's rank.
-- **Using one** (`StationManager.cs`): the native "Use …" prompt. The camera moves to the station and the hotbar shows. The **station screen is a copy of the game's own** (`NativeStationUI.cs`): drag items into its slots, shift-click to quick-move, take outputs out the same way. Esc leaves.
+- **Using one** (`StationManager.cs`): the native "Use …" prompt. The camera moves in front of the station, framed like the game's stations (1.5 m up, about 0.85 m out, looking down 15-17°), and the hotbar shows. The **station screen is a copy of the game's own** (`NativeStationUI.cs`), in the game's place on the screen: drag items into its slots, shift-click to quick-move, take outputs out the same way.
+- **BEGIN** starts the station's task, as at the game's stations: the screen and the hotbar go away, the camera moves over the bench (`Anchor_Camera`), and the instructions show at the top of the screen in the game's task text. The task ends by itself when there is nothing left to do, and the screen comes back. **Esc** ends a task early; on the screen, Esc leaves.
 - **Contents** are real item slots (`StationSlots.cs`), saved per station GUID (`StationSave.cs`). They show on the bench even when nobody is using the station: pods in the trays, gum in the dish, bottles and cans, bags and pills.
 - A station with contents can't be picked up.
 
 | Station | How it works |
 |---|---|
-| **Cutting Table** | Put Fresh **or** Dried Pods in the input (left tray). The tool in the middle switches by itself. **Click a pod**: the lancing tool scores it and it moves to the output (right tray) as Scored Pods, or the scraper takes the dark gum off and the husk goes. Every 4 scraped pods finish a Raw Opium Gum; the lump grows on the right tray meanwhile. The output holds one kind at a time ("Take the … out of the output first"). |
-| **Refinery** | Load 4 Raw Opium Gum, Acid and Gasoline, press **BEGIN**, then at the bench: click the gum into the pot, then **hold** the acid and the gasoline to pour them, and **heat the pot like the chemistry station's flask**: hold the burner knob to turn up the gas (let go and it turns down), and get the temperature to **225-275 °C** and keep it there for 2 s, as at the chemistry station. It has the game's inertia (it keeps climbing after you let go), shown on the game's temperature readout above the pot and on the gauge. Each second spent overheating costs 40% of the batch (at most half). It then cooks for 120 in-game minutes: flame, a countdown on its timer and the game's cook-progress panel. The powder lands in the output, even if you walk away. |
-| **Pill Press** | Load Base Powder and Paracetamol; the hopper fills. **Drag the lever down**: the ram follows and at the bottom it stamps 4 pills (1 powder + 1 paracetamol) in the chosen **dye**, which slide into the output tray. The first press discovers Percocet. **DIE** (Plain, DP, Star, Leaf) and **DYE** (White, Pale blue, Yellow, Pink) are cosmetic and saved per press. |
+| **Cutting Table** | Put Fresh **or** Dried Pods in the input (left tray), press **BEGIN** and **click a pod**: the lancing tool scores it and it moves to the output (right tray) as Scored Pods, or the scraper takes the dark gum off and the husk goes. Both tools rest in their own grooves on the board; the one at work lifts straight up, flies over to the pod above everything, and goes back the same way, so they never touch. Every 4 scraped pods finish a Raw Opium Gum; the lump grows on the right tray meanwhile. The output holds one kind at a time ("Take the … out of the output first"). |
+| **Refinery** | Load 4 Raw Opium Gum, Acid and Gasoline, press **BEGIN**, then at the bench: click the gum into the pot, then **hold** the acid and the gasoline to pour them, and **heat the pot like the chemistry station's flask**: hold the burner knob to turn up the gas (let go and it turns down), and get the temperature to **225-275 °C** and keep it there for 2 s, as at the chemistry station. It has the game's inertia (it keeps climbing after you let go), shown on the game's temperature readout above the pot and on the gauge (0-500 °C, its green band straight up). Each second spent overheating costs 40% of the batch (at most half). It then cooks for 120 in-game minutes: flame, a countdown on its timer and the game's cook-progress panel. The powder lands in the output, even if you walk away. |
+| **Pill Press** | Load Base Powder and Paracetamol (the hopper fills) and press **BEGIN**. **Drag the lever down**: the ram follows and at the bottom it stamps 4 white pills (1 powder + 1 paracetamol), which slide into the output tray. Keep pulling until the powder or paracetamol runs out. The first press discovers Percocet. |
 
 **Sounds** (`StationSounds.cs`) are the game's own, played through its mixer: the trimmers' snip for lancing and scraping, the Lab Oven button and ding, and the Brick Press slam.
+
+**Packaging:** Percocet goes in the game's baggies (1 tablet) and jars (5) at either packaging station. At the **Mk II**, a light tablet often dropped straight through the packaging's trigger and lay flat on the bottom, unpacked. So a dropped tablet that comes to rest inside a baggie or jar that isn't full is packed there, through the packaging's own `PackProduct` (`Content/PackagingFix.cs`).
 
 ## Walter Greene (supplier)
 
@@ -127,10 +133,10 @@ Aimed at roughly the coca chain's value per seed:
 | Poppy Seed | $120 (Walter) |
 | Plant | ~36 h, 8 Fresh Green Pods (12 with PGR) |
 | Cutting Table | 1 pod per click. Scraping: 4 Dried Pods give 1 gum (`CuredPodsPerGum`). |
-| Drying Rack | 6 in-game hours (`DryingHours`) |
+| Drying Rack | until the rack raises their quality one tier (12 in-game hours, less with heaters) |
 | Refinery | 4 gum + 1 acid + 1 gasoline (fuel) give 4 Base Powder in 120 min |
 | Pill Press | 1 powder + 1 paracetamol give 4 pills |
-| Percocet | base price $60 per pill, addictiveness 0.35 |
+| Percocet | base price $175 per pill (`PercocetPrice`; a saved 60, the old default, is moved up), addictiveness 0.35 |
 
 That works out to about 8 pills per seed (12 with PGR).
 
@@ -162,9 +168,10 @@ Automated in-game tests run against the test copy **"Pirates 2"** (`Documents\Sc
 
 **Hands-on checklist** (things only a person can check):
 1. Snip a ripe poppy's pods with trimmers; try one with PGR applied.
-2. At the Cutting Table, drag pods in from the hotbar, click-lance them, take the Scored Pods out.
-3. Hang them on a Drying Rack; wait (or sleep) 6 h; take down Dried Pods.
+2. At the Cutting Table, drag pods in from the hotbar, BEGIN, click-lance them, take the Scored Pods out.
+3. Hang them on a Drying Rack; wait (or sleep) until they go up a quality tier; take down Dried Pods.
 4. Click-scrape them; watch the lump grow into a gum.
 5. Refinery: load, BEGIN, click the gum, hold the acid and the gasoline to pour them, hold the knob; come back when it's done.
-6. Pill Press: load, change die and dye, drag the lever.
-7. Esc leaves every station cleanly; a station with contents can't be picked up.
+6. Pill Press: load, BEGIN, drag the lever.
+7. Package Percocet at a Packaging Station Mk II: DROP into baggies and jars.
+8. Esc ends a task (the screen comes back), and on the screen leaves the station; a station with contents can't be picked up.
