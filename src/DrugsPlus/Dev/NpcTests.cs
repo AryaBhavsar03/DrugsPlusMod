@@ -60,10 +60,19 @@ namespace DrugsPlus.Dev
                 wrapper.Movement.Warp(home);
             }
 
-            // Unlock through the native supplier flow (normally triggered by a connected customer's recommendation).
-            wrapper.Supplier.Unlock();
-            yield return new WaitForSeconds(1.5f);
-            ctx.Check("walter.unlock", native.RelationData.Unlocked, native.RelationData.UnlockType.ToString());
+            // Unlock exactly as in play: a connected customer recommends him (the game calls this after a
+            // well-received deal once the relationship is high enough).
+            ctx.Info("recommendation.thresholds",
+                $"min normalized relationship {Customer.MIN_NORMALIZED_RELATIONSHIP_FOR_RECOMMENDATION:0.00}, " +
+                $"guaranteed supplier recommendation at {Customer.RELATIONSHIP_FOR_GUARANTEED_SUPPLIER_RECOMMENDATION:0.00}");
+            var karen = Object.FindObjectsOfType<Customer>().FirstOrDefault(c => c != null && c.GetComponent<NPC>()?.ID == "karen_kennedy");
+            if (ctx.Check("walter.recommender", karen != null, "karen_kennedy"))
+            {
+                karen.RecommendSupplier(native.TryCast<Supplier>());
+                yield return new WaitForSeconds(2f);
+            }
+            ctx.Check("walter.unlock", native.RelationData.Unlocked,
+                $"{native.RelationData.UnlockType} (recommended by Karen Kennedy)");
         }
 
         public static void Stage2(HarnessContext ctx)

@@ -41,6 +41,9 @@ namespace DrugsPlus.Content
             var jar = ProductPopulator.GetPackaging(Ids.Game.Jar)
                 ?? throw new InvalidOperationException("Native 'jar' packaging is unavailable.");
 
+            // Pill models from drugsplus.bundle (if built) must be registered before the definition is built.
+            ModVisuals.RegisterPercocetPresentation();
+
             Definition = CustomProductItemCreator.CreateBuilder(Ids.Percocet, _kind)
                 .WithName("Percocet")
                 .WithDescription("Pressed opioid pills. Popular with the suburbs.")

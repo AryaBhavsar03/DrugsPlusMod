@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
@@ -289,13 +289,14 @@ namespace DrugsPlus.Stations
             {
                 case TableStage.Empty:
                     actions.Add(new StationAction("Load pods", CuringTableLogic.NextLoadable() != null, () =>
-                        _message = CuringTableLogic.Load(state, guid) ? "Pods loaded." : "You have no pods."));
+                        { _message = CuringTableLogic.Load(state, guid) ? "Pods loaded." : "You have no pods."; Click(); }));
                     break;
                 case TableStage.NeedsLancing:
                     actions.Add(new StationAction("Lance pods", true, () =>
                         StartMinigame(new LanceMinigame(state.Count), score =>
                         {
                             CuringTableLogic.CompleteLancing(state, guid, score);
+                            Click();
                             _message = "Pods scored. Leave them to cure.";
                         })));
                     actions.Add(new StationAction("Take pods back", true, () => { CuringTableLogic.TakeBack(state); _message = "Pods returned."; }));
@@ -308,6 +309,7 @@ namespace DrugsPlus.Stations
                         StartMinigame(new ScrapeMinigame(state.Count), precision =>
                         {
                             var gum = CuringTableLogic.CompleteScraping(state, precision);
+                            Click();
                             _message = $"Scraped {gum} Raw Opium Gum (precision {precision:P0}).";
                         })));
                     actions.Add(new StationAction("Take pods back", true, () => { CuringTableLogic.TakeBack(state); _message = "Cured pods returned."; }));
@@ -329,12 +331,17 @@ namespace DrugsPlus.Stations
                     var missing = RefineryLogic.Missing();
                     actions.Add(new StationAction(missing ?? "Start refining", missing == null, () =>
                         StartMinigame(new TemperatureMinigame(), score =>
-                            _message = RefineryLogic.Start(state, score)
+                        {
+                            var started = RefineryLogic.Start(state, score);
+                            if (started)
+                                Click();
+                            _message = started
                                 ? $"Refining started (temperature control {score:P0})."
-                                : "Ingredients went missing; nothing started.")));
+                                : "Ingredients went missing; nothing started.";
+                        })));
                     break;
                 case RefineryStage.Done:
-                    actions.Add(new StationAction("Collect Base Powder", true, () => _message = $"Collected {RefineryLogic.Collect(state)} Base Powder."));
+                    actions.Add(new StationAction("Collect Base Powder", true, () => { _message = $"Collected {RefineryLogic.Collect(state)} Base Powder."; Click(); }));
                     break;
             }
         }
@@ -349,8 +356,11 @@ namespace DrugsPlus.Stations
                 StartMinigame(new LeverMinigame(() => PillPressLogic.PressesAvailable() > 0, () =>
                 {
                     var pills = PillPressLogic.Press(state);
+                    StationSounds.Play(StationSound.Press, _active.Root.transform.position);
                     _message = $"Pressed {pills} Percocet.";
-                }), _ => { })));
+                }, () => (PressCosmetics.StampText(state), PressCosmetics.Dye(state).Color)), _ => { })));
+            actions.Add(new StationAction($"Stamp die: {PressCosmetics.DieName(state)}", true, () => PressCosmetics.NextDie(state)));
+            actions.Add(new StationAction($"Dye: {PressCosmetics.Dye(state).Name}", true, () => PressCosmetics.NextDye(state)));
         }
 
         // ---------------------------------------------------------------- prompts
@@ -358,11 +368,17 @@ namespace DrugsPlus.Stations
         private static void TickState(Runtime runtime)
         {
             var state = runtime.State;
-            if (runtime.Kind == StationKind.CuringTable)
-                CuringTableLogic.Tick(state);
-            else if (runtime.Kind == StationKind.Refinery)
-                RefineryLogic.Tick(state);
+            var finished = runtime.Kind switch
+            {
+                StationKind.CuringTable => CuringTableLogic.Tick(state),
+                StationKind.Refinery => RefineryLogic.Tick(state),
+                _ => false,
+            };
+            if (finished && runtime.Root != null)
+                StationSounds.Play(StationSound.Ding, runtime.Root.transform.position);
         }
+
+        private static void Click() => StationSounds.Play(StationSound.Button, _active?.Root != null ? _active.Root.transform.position : Vector3.zero);
 
         private static string PromptText(Runtime runtime)
         {

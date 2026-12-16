@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -246,22 +246,32 @@ namespace DrugsPlus.Stations
         }
     }
 
-    /// <summary>Pill Press: drag the lever all the way down to press one batch. Repeats until the player stops.</summary>
+    /// <summary>
+    /// Pill Press: drag the lever all the way down to press one batch. Repeats until the player stops.
+    /// Shows the selected stamp die and dye on a preview pill and fills a tray with pressed pills.
+    /// </summary>
     internal sealed class LeverMinigame : IMinigame
     {
         private const float Travel = 330f;
+        private const int TrayColumns = 8;
         private readonly Func<bool> _canPress;
         private readonly Action _onPress;
+        private readonly Func<(string Stamp, Color Color)> _look;
         private RectTransform _handle;
+        private RectTransform _tray;
+        private Image _preview;
+        private Text _previewStamp;
         private Text _title;
         private bool _grabbed;
         private float _position; // 0 = top, 1 = bottom
         private int _presses;
+        private int _trayPills;
 
-        public LeverMinigame(Func<bool> canPress, Action onPress)
+        public LeverMinigame(Func<bool> canPress, Action onPress, Func<(string Stamp, Color Color)> look = null)
         {
             _canPress = canPress;
             _onPress = onPress;
+            _look = look ?? (() => ("", Color.white));
         }
 
         public string Title => "Pull the lever all the way down to press";
@@ -270,8 +280,15 @@ namespace DrugsPlus.Stations
         public void Build(RectTransform area, Text title)
         {
             _title = title;
-            Ui.Rect("Slot", area, new Vector2(0f, -20f), new Vector2(40f, Travel + 60f), new Color(0.15f, 0.16f, 0.18f));
+            Ui.Rect("Slot", area, new Vector2(0f, -20f), new Vector2(40f, Travel + 60f), new Color(0.3f, 0.31f, 0.34f));
             _handle = Ui.Rect("Handle", area, new Vector2(0f, -20f + Travel / 2f), new Vector2(170f, 54f), new Color(0.75f, 0.2f, 0.15f));
+
+            Ui.Label("PreviewLabel", "Die and dye", area, new Vector2(300f, 140f), new Vector2(260f, 30f), 18);
+            _preview = Ui.Rect("Preview", area, new Vector2(300f, 40f), new Vector2(130f, 130f), Color.white).GetComponent<Image>();
+            _previewStamp = Ui.Label("Stamp", "", _preview.transform, Vector2.zero, new Vector2(130f, 130f), 44, TextAnchor.MiddleCenter, FontStyle.Bold);
+
+            Ui.Label("TrayLabel", "Pressed", area, new Vector2(-300f, 140f), new Vector2(260f, 30f), 18);
+            _tray = Ui.Rect("Tray", area, new Vector2(-300f, 0f), new Vector2(280f, 220f), new Color(0.2f, 0.21f, 0.23f));
         }
 
         public bool Tick(Vector2 mouse, bool held, bool pressed, bool released, float dt)
@@ -294,14 +311,30 @@ namespace DrugsPlus.Stations
                 {
                     _onPress();
                     _presses++;
+                    AddTrayPills();
                 }
             }
 
+            var (stamp, color) = _look();
+            _preview.color = color;
+            _previewStamp.text = stamp;
+            _previewStamp.color = color * 0.55f + new Color(0f, 0f, 0f, 0.45f);
             _handle.anchoredPosition = new Vector2(0f, top - _position * Travel);
             _title.text = _canPress()
                 ? $"Pull the lever all the way down to press ({_presses} pressed)"
                 : $"Out of Base Powder or Paracetamol ({_presses} pressed)";
             return false;
+        }
+
+        private void AddTrayPills()
+        {
+            var (_, color) = _look();
+            for (var i = 0; i < Config.PillsPerPowder.Value && _trayPills < TrayColumns * 6; i++, _trayPills++)
+            {
+                var column = _trayPills % TrayColumns;
+                var row = _trayPills / TrayColumns;
+                Ui.Rect("Pill", _tray, new Vector2(-122f + column * 35f, 90f - row * 35f), new Vector2(26f, 26f), color);
+            }
         }
     }
 }

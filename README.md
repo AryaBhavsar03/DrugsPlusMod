@@ -25,6 +25,7 @@ tools/
   Export-BlenderModels.ps1     export every .blend to FBX inside the Unity project
   Build-UnityBundles.ps1       run Unity headless: set up, make prefabs, build bundles into the mods
   Run-SelfTest.ps1             automated in-game test run on a test save (saving blocked, save verified)
+  Package-Mod.ps1              Release build + dist\<Mod>-<version>.zip for players
 .run/                          Rider run configurations (launch the game)
 docs/3D-MODELS.md              the full 3D model workflow
 ```

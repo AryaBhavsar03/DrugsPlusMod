@@ -38,6 +38,7 @@ namespace DrugsPlus.Dev
 
         public static void CheckDefinitions(HarnessContext ctx)
         {
+            ctx.Check("sounds.loaded", StationSounds.Loaded, "Brick Press slam, Lab Oven button and ding");
             var shop = ShopManager.GetShopByName(Ids.Game.StationShop);
             var suburbia = Map.Instance.GetRegionData(EMapRegion.Suburbia);
             foreach (var (id, price) in new[] { (Ids.CuringTable, Config.CuringTablePrice.Value), (Ids.Refinery, Config.RefineryPrice.Value), (Ids.PillPress, Config.PillPressPrice.Value) })
@@ -174,9 +175,16 @@ namespace DrugsPlus.Dev
             Console.SubmitCommand($"give {Ids.Game.Paracetamol} 2");
             yield return new WaitForSeconds(0.5f);
 
+            // Pick a non-default stamp die and dye so the screenshot shows them on the preview pill.
+            PressCosmetics.NextDie(state);
+            PressCosmetics.NextDye(state);
+            ctx.Check("press.cosmetics", PressCosmetics.DieName(state) == "DP" && PressCosmetics.Dye(state).Name == "Pale blue",
+                $"{PressCosmetics.DieName(state)} / {PressCosmetics.Dye(state).Name}");
+
             StationManager.Enter(press);
             yield return new WaitForSeconds(0.8f);
-            StationManager.DebugStartMinigame(new LeverMinigame(() => true, () => { }));
+            StationManager.DebugStartMinigame(new LeverMinigame(() => true, () => { },
+                () => (PressCosmetics.StampText(state), PressCosmetics.Dye(state).Color)));
             yield return ctx.Screenshot("22_press_lever");
             StationManager.Exit();
             yield return new WaitForSeconds(0.5f);

@@ -60,12 +60,15 @@ namespace DrugsPlus
             Items.Register();
             PoppyPlant.Register(); // after Items: the plant hands out Fresh Green Pods
             StationDefinitions.Register();
+            ModVisuals.ApplyItemIcons(); // DrugsPlus icons once drugsplus.bundle is built
         }
 
         private static void OnLoadComplete()
         {
             CustomerAffinities.Apply();
             StationDefinitions.OnLoadComplete();
+            StationSounds.Load();
+            ModVisuals.RefreshShopIcons();
         }
     }
 }

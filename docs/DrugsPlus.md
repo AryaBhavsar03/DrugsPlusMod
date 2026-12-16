@@ -1,4 +1,4 @@
-﻿# DrugsPlus
+# DrugsPlus
 
 Adds **Percocet** with its own production chain, unlocked in Suburbia through a new supplier, Walter Greene. Requires **S1API** (ifBars fork, 3.2.5+).
 
@@ -20,8 +20,8 @@ The lancing tool and flat scraper are part of the table; they are not separate i
 | 2. Poppy plant | **Done**: plants, grows, saves/reloads and harvests in real pots; placeholder visuals |
 | 3. Stations + minigames | **Done**: placement, screens, minigames and the full chain verified in-game; placeholder models; needs a hands-on playtest |
 | 4. Walter Greene (supplier) | **Done**: native supplier in Suburbia, shop, unlock and save/reload verified in-game |
-| 5. Models + icons | separate session (`docs/DrugsPlus-models.md`) |
-| 6. Polish + release | |
+| 5. Models + icons | **In progress** in a separate session (`docs/DrugsPlus-models.md`) |
+| 6. Polish + release | **In progress**: press dies/dyes, station sounds, model wiring (waiting for the bundle), release zip done |
 
 ## IDs (never change once published)
 
@@ -37,7 +37,7 @@ Products and product kinds must be namespaced (`drugsplus:`), which is an S1API 
 ## Game facts this design relies on (from the Phase 0 dump, game 0.4.7f12)
 
 - **Suburbia** unlocks at rank **Block Boss I**. Its customers include `karen_kennedy`, `harold_colt`, `jackie_stevenson`, `jack_knight`, `dennis_kennedy`, `carl_bundy`, `alison_knight`, `chris_sullivan`, `hank_stevenson` and `jeremy_wilkinson`.
-- **Suppliers** unlock by *recommendation* and connect to 2â€“4 customers in their region. For example, Salvador Moreno (Docks, sells `cocaseed`) connects to `javier_perez`, `mac_cooper` and `kelly_reynolds`. Walter will connect to 3 Suburbia customers.
+- **Suppliers** unlock by *recommendation* and connect to 2–4 customers in their region. For example, Salvador Moreno (Docks, sells `cocaseed`) connects to `javier_perez`, `mac_cooper` and `kelly_reynolds`. Walter will connect to 3 Suburbia customers.
 - **Oscar's Store** sells the game's production stations (Cauldron $3,000, Lab Oven $1,000, Chemistry Station $1,000, Drying Rack $250, Brick Press $800), plus `acid` ($40) and `gasoline`. The DrugsPlus stations are listed there.
 - **Gas-Mart** sells `paracetamol` ($3) and `gasoline` ($5).
 - **Coca chain, the balance reference:**
@@ -72,7 +72,12 @@ Products and product kinds must be namespaced (`drugsplus:`), which is an S1API 
 |---|---|
 | Curing & Scraping Table | **Load pods.** It takes the most advanced pods you carry: cured, then scored, then fresh. **Lance** (drag a cut down each pod), then **cure** for 4–6 h, then **scrape** (drag along the gum line; precision gives ×1 to ×1.5 gum). "Take pods back" returns them as the item for their current stage. |
 | Refinery | Needs 4 gum + 1 acid + 1 gasoline. The **temperature** minigame comes first, then the inputs are taken and it cooks for 120 min, then **Collect**. A steady temperature gives the full batch; a poor run gives half. |
-| Pill Press | **Pull the lever** all the way down. Each pull uses 1 Base Powder + 1 Paracetamol and makes 4 Percocet. The first press discovers Percocet and lists it for sale. |
+| Pill Press | **Pull the lever** all the way down. Each pull uses 1 Base Powder + 1 Paracetamol and makes 4 Percocet. The first press discovers Percocet and lists it for sale. **Stamp die** (Plain, DP, Star, Leaf) and **dye** (White, Pale blue, Yellow, Pink) are cosmetic and saved per press: they show on the preview pill and the tray of pressed pills. |
+
+**Sounds** (`StationSounds.cs`) are borrowed from the game's own stations and play through the game's mixer, so the volume settings apply:
+- the Brick Press slam on each lever pull
+- the Lab Oven button on load, lance, scrape, start and collect
+- the Lab Oven ding when curing or refining finishes near you
 
 **Hands-on checklist** (the automated test drives the logic and screens, not the mouse):
 1. Buy each station at Oscar's Store, or use `give dp_curing_table 1`, `give dp_refinery 1`, `give dp_pill_press 1`. Place them.
@@ -98,22 +103,42 @@ Products and product kinds must be namespaced (`drugsplus:`), which is an S1API 
 3. Order seeds by dead drop and by meetup.
 4. Check his portrait in the phone.
 
-**To watch:** in one test run, quitting the game with Walter unlocked logged three `NullReferenceException`s in `LandVehicle.SetVisible`, which look like the S1API supplier delivery vehicle being torn down. It hasn't recurred since his home moved to the native suppliers' holding spot.
+The test unlocks Walter exactly as play does, through Karen Kennedy's `Customer.RecommendSupplier`. In the game, customers can recommend once your relationship is at least **0.50** (normalized), and a supplier recommendation is guaranteed at **0.60**. The game triggers it after a well-received deal.
+
+**Known minor issue:** shutting the game down straight from inside a save, with Walter unlocked, sometimes logs three `NullReferenceException`s in `LandVehicle.SetVisible`. That looks like the S1API supplier delivery vehicle being torn down during app exit. Leaving through the main menu is clean (tested with `Run-SelfTest.ps1 -ExitToMenu`), and play is unaffected.
 
 ## Starting balance (tunable; Phase 1 moves these into MelonPreferences)
 
-These are aimed at roughly the coca chain's value per seed, about $450â€“500:
+These are aimed at roughly the coca chain's value per seed, about $450–500:
 
 | Step | Value |
 |---|---|
 | Poppy Seed | $120 (Walter) |
 | Plant | ~36 h, 8 Fresh Green Pods |
-| Table | 10 pods per batch, cure 4â€“6 h. Scraping: 4 cured pods give 1 gum, up to Ã—1.5 with precise scraping. |
+| Table | 10 pods per batch, cure 4–6 h. Scraping: 4 cured pods give 1 gum, up to ×1.5 with precise scraping. |
 | Refinery | 4 gum + 1 acid + 1 gasoline (fuel) give 4 Base Powder |
 | Pill Press | 1 powder + 1 paracetamol give 4 pills |
 | Percocet | base price $60 per pill, addictiveness 0.35 |
 
 That works out to about 8 pills per seed. The plan's first guess of a $35 seed was far below the coca chain's value per seed, so it is raised here.
+
+## Models (Phase 5) and how they plug in
+
+The models session writes `drugsplus.bundle` into `src/DrugsPlus/Assets/`, and it is embedded on the next build. With the bundle present:
+- the poppy plant uses `DP_PoppyPlant_Stage1..4` (`Growing/PoppyPlant.cs`)
+- the stations use `DP_CuringTable`, `DP_Refinery` and `DP_PillPress`, keeping their `Anchor_*` points (`Stations/StationModels.cs`)
+- the six chain items get their `DP_*_Icon` sprites (`Content/ModVisuals.cs`)
+- Percocet uses `DP_PercPillPile` loose, held and inside baggies and jars, with a generated icon (`Content/ModVisuals.cs`)
+
+Without the bundle every one of these keeps its placeholder. The pod, gum and powder world models still use coca leaf and cocaine base meshes; only their icons change.
+
+## Release
+
+```powershell
+.\tools\Package-Mod.ps1 -Mod DrugsPlus
+```
+
+This builds a Release DLL without deploying it and writes `dist/DrugsPlus-<version>.zip`, containing `Mods/DrugsPlus.dll`, `README.md` (from `src/DrugsPlus/RELEASE.md`) and `CHANGELOG.md`. Players unzip it into the game folder.
 
 ## Testing
 

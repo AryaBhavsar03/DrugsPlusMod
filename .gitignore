@@ -34,3 +34,6 @@ reference/
 
 # Self-test output (tools/Run-SelfTest.ps1)
 test-output/
+
+# Release packages (tools/Package-Mod.ps1)
+dist/

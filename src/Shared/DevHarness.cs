@@ -186,6 +186,25 @@ namespace Schedule1Mods.Shared
             _log.Msg($"[SelfTest] Done: {context.Results.Count(r => r.Passed)}/{context.Results.Count} checks passed.");
 
             // Saving stays blocked (Active stays true) so a save-on-quit can't touch the slot either.
+            if (_settings.ExitToMenuFirst)
+                MelonCoroutines.Start(ExitToMenuThenQuit());
+            else if (_settings.QuitWhenDone)
+                Application.Quit();
+        }
+
+        /// <summary>Leave the save through the main menu (as players do) before quitting, to catch teardown errors.</summary>
+        private static IEnumerator ExitToMenuThenQuit()
+        {
+            _log.Msg("[SelfTest] Exiting to the main menu.");
+            LoadManager.Instance.ExitToMenu(null, null, false);
+            var waited = 0f;
+            while (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "Menu" && waited < 60f)
+            {
+                yield return new WaitForSeconds(0.5f);
+                waited += 0.5f;
+            }
+            yield return new WaitForSeconds(3f);
+            _log.Msg($"[SelfTest] Reached the main menu ({waited:0}s); quitting.");
             if (_settings.QuitWhenDone)
                 Application.Quit();
         }
@@ -200,6 +219,7 @@ namespace Schedule1Mods.Shared
             /// <summary>Only ever set by the runner for disposable test copies (multi-stage save/load tests).</summary>
             public bool AllowSave { get; set; }
             public bool QuitWhenDone { get; set; } = true;
+            public bool ExitToMenuFirst { get; set; }
             public float SettleSeconds { get; set; } = 8f;
             public float MaxSeconds { get; set; } = 300f;
         }
@@ -270,6 +290,13 @@ namespace Schedule1Mods.Shared
             else
                 _log.Error($"[SelfTest] FAIL {name} {detail}");
             return passed;
+        }
+
+        /// <summary>Records an informational line (always counts as passed).</summary>
+        public void Info(string name, string detail)
+        {
+            Results.Add(new HarnessResult { Name = name, Passed = true, Detail = "INFO " + detail });
+            _log.Msg($"[SelfTest] INFO {name} {detail}");
         }
 
         public void WriteFile(string fileName, string contents) => File.WriteAllText(Path.Combine(OutDir, fileName), contents);

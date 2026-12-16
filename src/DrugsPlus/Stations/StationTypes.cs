@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using Il2CppScheduleOne.ItemFramework;
 
 namespace DrugsPlus.Stations
@@ -43,6 +43,10 @@ namespace DrugsPlus.Stations
 
         /// <summary>Score of the last minigame, 0-1 (informational).</summary>
         public float Score { get; set; }
+
+        /// <summary>Pill Press only: selected stamp die and dye colour (cosmetic; see PressCosmetics).</summary>
+        public int Die { get; set; }
+        public int Dye { get; set; }
 
         /// <summary>Output that did not fit in the player's inventory; handed over on the next visit.</summary>
         public List<PendingItem> Pending { get; set; } = new();

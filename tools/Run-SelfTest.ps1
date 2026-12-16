@@ -26,6 +26,8 @@ param(
     # Launch the game this many times in a row (stage 1, 2, ...). With more than one stage the tests may save
     # the game (to check save/load); only allowed on a test copy, which is restored afterwards.
     [ValidateRange(1, 5)] [int]$Stages = 1,
+    # Leave the save through the main menu before quitting (catches teardown errors players would see).
+    [switch]$ExitToMenu,
     [int]$TimeoutSec = 420,
     [switch]$NoBuild,
     [string]$GamePath = 'C:\Program Files (x86)\Steam\steamapps\common\Schedule I'
@@ -89,7 +91,7 @@ try {
         New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
         $stageDirs += $stageDir
         @{ mod = $Mod; slot = $harnessSlot; savePath = $harnessPath; outDir = $stageDir; stage = $stage
-           allowSave = ($Stages -gt 1); quitWhenDone = $true; maxSeconds = $TimeoutSec - 30 } |
+           allowSave = ($Stages -gt 1); quitWhenDone = $true; exitToMenuFirst = [bool]$ExitToMenu; maxSeconds = $TimeoutSec - 30 } |
             ConvertTo-Json | Set-Content -Path $trigger -Encoding UTF8
 
         $resultFile = Join-Path $stageDir 'result.json'
