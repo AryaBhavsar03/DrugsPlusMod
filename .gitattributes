@@ -1,0 +1,12 @@
+* text=auto
+
+# Binary assets
+*.blend binary
+*.fbx binary
+*.bundle binary
+*.png binary
+*.jpg binary
+*.tga binary
+*.psd binary
+*.wav binary
+*.ogg binary

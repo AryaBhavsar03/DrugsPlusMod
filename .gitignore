@@ -1,0 +1,30 @@
+# .NET build output
+bin/
+obj/
+*.user
+
+# Machine-specific build settings (see Local.props.example)
+Local.props
+
+# Rider / Visual Studio (shared run configurations live in .run/)
+.idea/
+.vs/
+*.DotSettings.user
+
+# Unity (only Assets/, Packages/ and ProjectSettings/ are source)
+unity/**/[Ll]ibrary/
+unity/**/[Tt]emp/
+unity/**/[Oo]bj/
+unity/**/[Bb]uild/
+unity/**/[Bb]uilds/
+unity/**/[Ll]ogs/
+unity/**/[Uu]ser[Ss]ettings/
+unity/**/[Mm]emoryCaptures/
+unity/**/AssetBundles/
+unity/**/*.csproj
+unity/**/*.sln
+unity/**/*.slnx
+
+# Blender autosaves
+*.blend1
+*.blend2

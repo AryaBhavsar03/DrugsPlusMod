@@ -1,0 +1,20 @@
+<Project>
+  <!-- Clear errors instead of hundreds of "type not found" messages when the game folder is wrong. -->
+  <Target Name="S1_CheckGameFiles" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(MelonLoaderPath)net6\MelonLoader.dll')"
+           Text="MelonLoader was not found in '$(GamePath)'. Install MelonLoader 0.7.x into Schedule I, or set GamePath to your game folder in Local.props (copy Local.props.example)." />
+    <Error Condition="!Exists('$(Il2CppAssembliesPath)Assembly-CSharp.dll')"
+           Text="The game's assemblies have not been generated yet. Start Schedule I once with MelonLoader installed (it creates MelonLoader\Il2CppAssemblies), close it, then build again." />
+  </Target>
+
+  <!-- After every build, copy the mod DLL into <game>\Mods so the next launch picks it up. -->
+  <Target Name="S1_DeployToGame" AfterTargets="Build" Condition="'$(DeployToGame)' == 'true'">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModsPath)" SkipUnchangedFiles="true"
+          Retries="2" RetryDelayMilliseconds="500" ContinueOnError="WarnAndContinue" />
+    <PropertyGroup>
+      <_S1DeployOk>$(MSBuildLastTaskResult)</_S1DeployOk>
+    </PropertyGroup>
+    <Message Condition="'$(_S1DeployOk)' == 'true'" Importance="high" Text="$(MSBuildProjectName) -> $(ModsPath)$(TargetFileName)" />
+    <Warning Condition="'$(_S1DeployOk)' != 'true'" Text="Could not copy $(TargetFileName) into $(ModsPath). If Schedule I is running, close it and build again." />
+  </Target>
+</Project>

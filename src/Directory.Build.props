@@ -1,0 +1,62 @@
+<Project>
+  <!--
+    Shared build settings for every mod under src/.
+    A mod's own .csproj only needs its name and version; everything else comes from here
+    and from Directory.Build.targets (auto-deploy into the game's Mods folder).
+
+    Machine-specific settings (for example a game installed somewhere else) go in
+    ..\Local.props, which git ignores. Copy ..\Local.props.example to start one.
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)..\Local.props" Condition="Exists('$(MSBuildThisFileDirectory)..\Local.props')" />
+
+  <PropertyGroup Label="Game paths">
+    <!-- Order: Local.props, then the S1_GAME_PATH environment variable, then the default Steam folder. -->
+    <GamePath Condition="'$(GamePath)' == ''">$(S1_GAME_PATH)</GamePath>
+    <GamePath Condition="'$(GamePath)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Schedule I</GamePath>
+    <GamePath>$([MSBuild]::EnsureTrailingSlash('$(GamePath)'))</GamePath>
+    <MelonLoaderPath>$(GamePath)MelonLoader\</MelonLoaderPath>
+    <Il2CppAssembliesPath>$(MelonLoaderPath)Il2CppAssemblies\</Il2CppAssembliesPath>
+    <ModsPath>$(GamePath)Mods\</ModsPath>
+    <!-- Set to false (in Local.props or on the command line) to build without copying into the game. -->
+    <DeployToGame Condition="'$(DeployToGame)' == ''">true</DeployToGame>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Compiler">
+    <!-- Schedule I's default Steam branch is IL2CPP; MelonLoader 0.7 runs IL2CPP mods on .NET (net6 API level). -->
+    <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>$(MSBuildProjectName)</RootNamespace>
+    <!-- net6.0 is out of Microsoft support, but it is what MelonLoader expects: silence the SDK's EOL warning. -->
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <!-- Symbols inside the DLL: line numbers in MelonLoader stack traces, and breakpoints work after attaching. -->
+    <DebugType>embedded</DebugType>
+    <!-- A mod ships as one DLL: no .deps.json, no copied references, no net6.0 subfolder. -->
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup Label="MelonLoader and game assemblies (referenced from the game folder, never copied)">
+    <Reference Include="$(MelonLoaderPath)net6\MelonLoader.dll" Private="false" />
+    <Reference Include="$(MelonLoaderPath)net6\0Harmony.dll" Private="false" />
+    <Reference Include="$(MelonLoaderPath)net6\Il2CppInterop.Runtime.dll" Private="false" />
+    <Reference Include="$(MelonLoaderPath)net6\Il2CppInterop.Common.dll" Private="false" />
+    <Reference Include="$(MelonLoaderPath)net6\UnityEngine.Il2CppAssetBundleManager.dll" Private="false" />
+    <Reference Include="$(MelonLoaderPath)net6\UnityEngine.Il2CppImageConversionManager.dll" Private="false" />
+    <!-- Every assembly MelonLoader generated from the game: Assembly-CSharp (Il2CppScheduleOne.*), UnityEngine.*, FishNet, ... -->
+    <Reference Include="$(Il2CppAssembliesPath)*.dll" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup Label="Shared helpers compiled into every mod">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared\**\*.cs" Link="Shared\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup Label="Asset bundles in a mod's Assets folder are embedded in its DLL">
+    <!-- Resource name = file name, e.g. Assets\examplemod.bundle -> "examplemod.bundle" -->
+    <EmbeddedResource Include="Assets\**\*.bundle" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

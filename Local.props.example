@@ -1,0 +1,10 @@
+<Project>
+  <!-- Copy this file to Local.props (git ignores it) to change build settings on this machine only. -->
+  <PropertyGroup>
+    <!-- The folder that contains "Schedule I.exe". The default is the standard Steam library. -->
+    <!-- <GamePath>D:\SteamLibrary\steamapps\common\Schedule I</GamePath> -->
+
+    <!-- Build without copying the mod DLLs into the game's Mods folder. -->
+    <!-- <DeployToGame>false</DeployToGame> -->
+  </PropertyGroup>
+</Project>
