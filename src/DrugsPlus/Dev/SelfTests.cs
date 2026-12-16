@@ -81,6 +81,9 @@ namespace DrugsPlus.Dev
             // Phase 3: place the stations, run the chain, leave a batch curing for stage 2.
             yield return StationTests.Run(ctx);
 
+            // Phase 4: Walter Greene (checked, shown, then unlocked; the unlock is saved for stage 2).
+            yield return NpcTests.Stage1(ctx);
+
             if (ctx.AllowSave)
             {
                 yield return ctx.SaveGame();
@@ -100,6 +103,7 @@ namespace DrugsPlus.Dev
             }
             PlantTests.CheckReloaded(ctx);
             StationTests.CheckReloaded(ctx);
+            NpcTests.Stage2(ctx);
             ctx.Check("reload.percocet.discovered", IsDiscovered());
             ctx.Check("reload.percocet.listed", IsListed());
             CheckCustomerAffinities(ctx);

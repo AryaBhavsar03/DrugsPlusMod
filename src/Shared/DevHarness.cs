@@ -308,6 +308,35 @@ namespace Schedule1Mods.Shared
             UnityEngine.Object.Destroy(cameraObject);
         }
 
+        /// <summary>Saves a sprite (e.g. an NPC mugshot or item icon) to &lt;OutDir&gt;/&lt;name&gt;.png. Returns false if it can't.</summary>
+        public bool SaveSprite(Sprite sprite, string name)
+        {
+            if (sprite == null || sprite.texture == null)
+                return false;
+
+            var rect = sprite.textureRect;
+            var source = sprite.texture;
+            var renderTexture = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32);
+            var previous = RenderTexture.active;
+            try
+            {
+                Graphics.Blit(source, renderTexture);
+                RenderTexture.active = renderTexture;
+                var copy = new Texture2D((int)rect.width, (int)rect.height, TextureFormat.ARGB32, false);
+                copy.ReadPixels(new Rect(rect.x, rect.y, rect.width, rect.height), 0, 0);
+                copy.Apply();
+                byte[] png = UnityEngine.Il2CppImageConversionManager.EncodeToPNG(copy);
+                File.WriteAllBytes(Path.Combine(OutDir, name + ".png"), png);
+                UnityEngine.Object.Destroy(copy);
+                return png.Length > 0;
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(renderTexture);
+            }
+        }
+
         /// <summary>Captures the screen to &lt;OutDir&gt;/&lt;name&gt;.png. Yield it from the test.</summary>
         public IEnumerator Screenshot(string name)
         {

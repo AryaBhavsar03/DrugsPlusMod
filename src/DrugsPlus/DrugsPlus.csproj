@@ -8,6 +8,10 @@
     <Version>0.1.0</Version>
   </PropertyGroup>
 
+  <ItemGroup Label="NPC phone portraits (resource name: Portraits.FILE.png)">
+    <EmbeddedResource Include="Assets\Portraits\*.png" LogicalName="Portraits.%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup Label="S1API (https://github.com/ifBars/S1API) - players must install it too">
     <Reference Include="$(ModsPath)S1API.Il2Cpp.MelonLoader.dll" Private="false" />
   </ItemGroup>

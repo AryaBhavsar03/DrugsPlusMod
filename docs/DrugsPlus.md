@@ -19,7 +19,7 @@ The lancing tool and flat scraper are part of the table; they are not separate i
 | 1. Items + Percocet product | **Done**: placeholder visuals; save/reload verified in-game |
 | 2. Poppy plant | **Done**: plants, grows, saves/reloads and harvests in real pots; placeholder visuals |
 | 3. Stations + minigames | **Done**: placement, screens, minigames and the full chain verified in-game; placeholder models; needs a hands-on playtest |
-| 4. Walter Greene (supplier) | next |
+| 4. Walter Greene (supplier) | **Done**: native supplier in Suburbia, shop, unlock and save/reload verified in-game |
 | 5. Models + icons | separate session (`docs/DrugsPlus-models.md`) |
 | 6. Polish + release | |
 
@@ -80,6 +80,25 @@ Products and product kinds must be namespaced (`drugsplus:`), which is an S1API 
 3. Play every minigame with the mouse.
 4. Check that Esc and right-click leave cleanly, without the pause menu opening.
 5. Try to pick up a station that still has contents.
+
+## Walter Greene (supplier)
+
+`Npcs/WalterGreene.cs` is an S1API custom NPC with `IsSupplier`. S1API builds the game's own supplier systems around him: meetups, dead drops, debt, a phone shop and a delivery vehicle.
+
+- **Identity:** `walter_greene` (permanent; the supplier's saved stash and shop are derived from it). Region Suburbia, "Timid" voice at a lower pitch.
+- **Look:** a retired florist, with grey receding hair, small round glasses, grey moustache, green flannel shirt, brown open vest, green apron and khaki trousers.
+- **Phone portrait:** `Assets/Portraits/walter_greene.png`, embedded and set with `WithIcon`. S1API's generated portrait misses clothing on this game version.
+- **Shop:** Poppy Seeds ($120 each). Order limits $360–$3,600.
+- **Unlock:** by **recommendation**, like the game's suppliers. He is connected to `karen_kennedy`, `harold_colt` and `jackie_stevenson`, so he can only be reached once Suburbia is unlocked (Block Boss I). The recommending customer texts: "You should meet my neighbour Walter Greene. Retired florist, grows these lovely 'ornamental' poppies…"
+- **Between meetups:** like the native suppliers he stays hidden, parked at their holding spot (68.1, 0, -182.4). For a meetup the game warps him to a supplier stand point.
+
+**Hands-on checklist:**
+1. On a save before Suburbia, check Walter can't be contacted.
+2. Reach Suburbia and build relationships with Karen Kennedy, Harold Colt or Jackie Stevenson until one recommends him.
+3. Order seeds by dead drop and by meetup.
+4. Check his portrait in the phone.
+
+**To watch:** in one test run, quitting the game with Walter unlocked logged three `NullReferenceException`s in `LandVehicle.SetVisible`, which look like the S1API supplier delivery vehicle being torn down. It hasn't recurred since his home moved to the native suppliers' holding spot.
 
 ## Starting balance (tunable; Phase 1 moves these into MelonPreferences)
 
