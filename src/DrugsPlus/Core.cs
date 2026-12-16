@@ -1,6 +1,7 @@
 ﻿using DrugsPlus;
 using DrugsPlus.Content;
 using DrugsPlus.Dev;
+using DrugsPlus.Growing;
 using MelonLoader;
 using S1API.Lifecycle;
 using Schedule1Mods.Shared;
@@ -43,6 +44,7 @@ namespace DrugsPlus
         {
             Percocet.Register();
             Items.Register();
+            PoppyPlant.Register(); // after Items: the plant hands out Fresh Green Pods
             TestBench.Register();
         }
 

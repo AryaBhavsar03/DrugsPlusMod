@@ -121,21 +121,34 @@ namespace Schedule1Mods.Shared
             var context = new HarnessContext(_settings.OutDir, _log, _settings.Stage, _settings.AllowSave);
             _log.Msg($"[SelfTest] Game loaded; running tests (stage {_settings.Stage}).");
 
-            var routine = _tests(context);
+            // Run nested test steps (yield return SomeStep()) inline, so an exception anywhere is recorded as a FAIL
+            // instead of silently ending a separate coroutine.
+            var stack = new Stack<IEnumerator>();
+            stack.Push(_tests(context));
             string failure = null;
-            while (true)
+            while (stack.Count > 0)
             {
                 object current;
                 try
                 {
-                    if (!routine.MoveNext())
-                        break;
-                    current = routine.Current;
+                    if (!stack.Peek().MoveNext())
+                    {
+                        stack.Pop();
+                        continue;
+                    }
+                    current = stack.Peek().Current;
                 }
                 catch (Exception e)
                 {
-                    failure = $"Test threw: {e}";
+                    failure = $"Test threw: {e.GetType().Name}: {e.Message}";
+                    _log.Error($"[SelfTest] {e}");
                     break;
+                }
+
+                if (current is IEnumerator nested)
+                {
+                    stack.Push(nested);
+                    continue;
                 }
 
                 yield return current;
@@ -275,6 +288,24 @@ namespace Schedule1Mods.Shared
             while (SaveManager.Instance.IsSaving)
                 yield return new WaitForSeconds(0.25f);
             yield return new WaitForSeconds(1f);
+        }
+
+        /// <summary>
+        /// Screenshot from a temporary camera placed at <paramref name="position"/> looking at <paramref name="target"/>,
+        /// drawn over the player's view. The player and their camera are not moved. Yield it from the test.
+        /// </summary>
+        public IEnumerator ScreenshotFrom(Vector3 position, Vector3 target, string name)
+        {
+            var cameraObject = new GameObject("SelfTest_Camera");
+            var camera = cameraObject.AddComponent<Camera>();
+            var main = Camera.main;
+            camera.depth = (main != null ? main.depth : 0f) + 50f;
+            camera.fieldOfView = 55f;
+            camera.nearClipPlane = 0.05f;
+            cameraObject.transform.position = position;
+            cameraObject.transform.LookAt(target);
+            yield return Screenshot(name);
+            UnityEngine.Object.Destroy(cameraObject);
         }
 
         /// <summary>Captures the screen to &lt;OutDir&gt;/&lt;name&gt;.png. Yield it from the test.</summary>

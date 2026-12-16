@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Linq;
 using System.Text;
 using DrugsPlus.Content;
@@ -54,6 +54,7 @@ namespace DrugsPlus.Dev
 
             CheckRegistrations(ctx);
             CheckCustomerAffinities(ctx);
+            PlantTests.CheckDefinitions(ctx);
 
             // Percocet: discovery + listing; the Product Manager section must exist (no CreateEntry exception)
             Percocet.Definition.Discover(listForSale: true);
@@ -72,11 +73,17 @@ namespace DrugsPlus.Dev
             }
             yield return ctx.Screenshot("01_hotbar");
 
+            // Phase 2: plant a poppy in a real pot and half-grow it (saved for stage 2), then grow and harvest it.
+            var pot = new Il2CppScheduleOne.ObjectScripts.Pot[1];
+            yield return PlantTests.PlantHalfGrown(ctx, pot);
+
             if (ctx.AllowSave)
             {
                 yield return ctx.SaveGame();
                 ctx.Check("save", true, "saved for stage 2");
             }
+
+            yield return PlantTests.GrowAndHarvest(ctx, pot[0]);
         }
 
         private static IEnumerator Stage2(HarnessContext ctx)
@@ -87,6 +94,7 @@ namespace DrugsPlus.Dev
                 var amount = PlayerInventory.Instance.GetAmountOfItem(Resolve(id));
                 ctx.Check($"reload.{id}", amount >= quantity, $"have {amount}");
             }
+            PlantTests.CheckReloaded(ctx);
             ctx.Check("reload.percocet.discovered", IsDiscovered());
             ctx.Check("reload.percocet.listed", IsListed());
             CheckCustomerAffinities(ctx);

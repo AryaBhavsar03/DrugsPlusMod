@@ -1,0 +1,50 @@
+using System.Linq;
+using MelonLoader;
+using Schedule1Mods.Shared;
+using UnityEngine;
+
+namespace DrugsPlus.Content
+{
+    /// <summary>
+    /// DrugsPlus's own models and icons, from drugsplus.bundle (built from unity/S1ModAssets/Assets/Mods/DrugsPlus,
+    /// see docs/DrugsPlus-models.md). Until that bundle exists every lookup returns null and callers keep their
+    /// placeholder visuals.
+    /// </summary>
+    internal static class ModAssets
+    {
+        private const string BundleResource = "drugsplus.bundle";
+
+        private static bool _loadAttempted;
+        private static Il2CppAssetBundle _bundle;
+
+        public static bool Available
+        {
+            get
+            {
+                EnsureLoaded();
+                return _bundle != null;
+            }
+        }
+
+        /// <summary>A prefab by name (e.g. "DP_PoppyPlant_Stage1"), or null if the bundle or asset is missing.</summary>
+        public static GameObject Prefab(string name) => Available ? AssetBundleLoader.LoadAsset<GameObject>(_bundle, name) : null;
+
+        /// <summary>An icon sprite by name (e.g. "DP_FreshPods_Icon"), or null.</summary>
+        public static Sprite Icon(string name) => Available ? AssetBundleLoader.LoadAsset<Sprite>(_bundle, name) : null;
+
+        private static void EnsureLoaded()
+        {
+            if (_loadAttempted)
+                return;
+            _loadAttempted = true;
+
+            if (!typeof(ModAssets).Assembly.GetManifestResourceNames().Contains(BundleResource))
+            {
+                MelonLogger.Msg("drugsplus.bundle is not built yet; using placeholder visuals.");
+                return;
+            }
+
+            _bundle = AssetBundleLoader.LoadEmbedded(BundleResource);
+        }
+    }
+}

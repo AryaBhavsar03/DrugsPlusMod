@@ -17,8 +17,8 @@ The lancing tool and flat scraper are part of the table; they are not separate i
 |---|---|
 | 0. S1API, project, feasibility spikes | **Done** (all checks pass in-game) |
 | 1. Items + Percocet product | **Done**: placeholder visuals; save/reload verified in-game |
-| 2. Poppy plant | next |
-| 3. Stations + minigames | |
+| 2. Poppy plant | **Done**: plants, grows, saves/reloads and harvests in real pots; placeholder visuals |
+| 3. Stations + minigames | next |
 | 4. Walter Greene (supplier) | |
 | 5. Models + icons | separate session (`docs/DrugsPlus-models.md`) |
 | 6. Polish + release | |
@@ -47,6 +47,13 @@ Products and product kinds must be namespaced (`drugsplus:`), which is an S1API 
 - The phone's Product Manager needs S1API `ProductKindMetadata` (name, colour, icon, visibility) for a new kind. Without it, discovering Percocet logs a `NullReferenceException` in `ProductManagerApp.CreateEntry`. DrugsPlus registers an "Opioids" section, which fixes this.
 - Customer opioid affinities are derived from each NPC's ID, so they are identical on every load and every peer. The game does not save them, so DrugsPlus re-adds them on each load. Entries the game already defines are left alone.
 - Saving a save made with an older game version makes the game zip a backup into `Saves\<id>\Backups`. The test harness skips that (`SaveManager.CreateSaveBackup`), so test runs never write to the real Saves folder.
+
+## How the poppy works
+
+- **Poppy Seed** (`dp_poppy_seed`) is a clone of the coca seed definition. **The poppy plant** is a clone of the coca plant prefab (`Growing/PoppyPlant.cs`). So planting, watering, growth, quality, trimmer harvesting, saving and **botanist employees** all run through the game's own pot code. In testing, a botanist harvested a ready poppy by himself.
+- The clone uses its own growth time and yield (from config), the harvest label "pods" and its own visuals. A Harmony postfix on `CocaPlant.GetHarvestedProduct` makes the harvest **Fresh Green Pods** at the plant's quality.
+- Visuals use the `DP_PoppyPlant_Stage1..4` models from `drugsplus.bundle` when they exist. Until then they are tinted coca meshes with simple pods and flowers.
+- **Manual check:** harvest a mature poppy with trimmers yourself. The trimmer task can't be driven from code, so the automated test checks the harvest result instead.
 
 ## Starting balance (tunable; Phase 1 moves these into MelonPreferences)
 
