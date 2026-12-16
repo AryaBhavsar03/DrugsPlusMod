@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.3
+
+- **The poppy is now the game's own plant:** the coca plant, turned into a poppy. Green stems, grey-green leaves, nodding buds that open into red flowers and then swell into pods at its branch tips. The ripe plant carries its pods on its branches, still 8 (12 with PGR), each snipped with trimmers.
+- **Refinery heating works like the chemistry station:** hold the burner knob to turn up the gas, let go to turn it down. The temperature climbs and coasts like the game's flask, shown on the game's own temperature readout above the pot (and on the gauge), with the burner's flame colours and gas sound. Get it to 225-275 °C and keep it there for 3 seconds; overheating costs part of the batch.
+
 ## 0.2.2
 
 - **Refinery pours like the game's stations:** the acid and gasoline are the game's own bottle and gas can. Hold them to pour: the bottle tips over the pot, the stream runs with the game's pour sound, the bottle empties and the pot fills. Let go to stop.

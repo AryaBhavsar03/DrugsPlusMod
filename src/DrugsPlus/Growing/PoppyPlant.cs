@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using DrugsPlus.Content;
 using DrugsPlus.Stations;
@@ -15,28 +15,17 @@ namespace DrugsPlus.Growing
 {
     /// <summary>
     /// Poppy Seed and the poppy plant. Both are clones of the game's coca seed and coca plant, so planting, watering,
-    /// growth, quality, additives, harvesting with trimmers and saving all run through the native pot code.
+    /// growth, quality, additives, harvesting with trimmers and saving all run through the native pot code; and the
+    /// plant looks like the game's own plant because it is one: the coca plant, recoloured into a poppy, flowering and
+    /// setting pods at its branch tips (see ApplyVisuals).
     ///
-    /// Harvesting is the game's own: the final growth stage has 16 growth sites (DP_PoppyPlant_Final) and the game hangs
-    /// one harvestable on BaseYield x YieldMultiplier of them, so the plant shows exactly what it will give: 8 pods,
-    /// 12 with PGR. Each harvestable is a whole stalk with its pod (DP_PodHarvestable) that trimmers snip like a weed
-    /// branch, and it gives one Fresh Green Pod.
+    /// Harvesting is the game's own: the ripe stage has 16 growth sites and the game hangs one harvestable on
+    /// BaseYield x YieldMultiplier of them, so the plant shows exactly what it will give: 8 pods, 12 with PGR. Each
+    /// harvestable is a pod on its stalk (DP_PodHarvestable) that trimmers snip like a coca leaf, and it gives one
+    /// Fresh Green Pod.
     /// </summary>
     internal static class PoppyPlant
     {
-        // The coca plant's 11 growth stages, shown with the poppy models: sprout, young plant with buds, flowering,
-        // pods forming, and the final stage that carries the harvestable pods.
-        private static readonly string[] StageModels =
-        {
-            "DP_PoppyPlant_Stage1", "DP_PoppyPlant_Stage1",
-            "DP_PoppyPlant_Stage2", "DP_PoppyPlant_Stage2", "DP_PoppyPlant_Stage2",
-            "DP_PoppyPlant_Stage3", "DP_PoppyPlant_Stage3", "DP_PoppyPlant_Stage3",
-            "DP_PoppyPlant_Stage4", "DP_PoppyPlant_Stage4",
-            "DP_PoppyPlant_Final",
-        };
-
-        private const string SitePrefix = "Anchor_Pod_";
-
         private static GameObject _sourceHolder;
 
         public static SeedDefinition Seed { get; private set; }
@@ -136,57 +125,171 @@ namespace DrugsPlus.Growing
             return harvestable;
         }
 
+        // What each of the coca plant's 11 growth stages carries at its branch tips: (buds, flowers, young pods). The
+        // last stage carries the ripe pods on its growth sites instead.
+        private static readonly (int Buds, int Flowers, int Pods)[] Blooms =
+        {
+            (0, 0, 0), (0, 0, 0), (0, 0, 0),
+            (1, 0, 0), (2, 0, 0),
+            (2, 1, 0), (2, 1, 0), (1, 2, 0),
+            (0, 1, 2), (0, 0, 3),
+            (0, 0, 0),
+        };
+
+        /// <summary>Ripe pods go on the highest of the coca plant's 20 growth sites: 8 shown, 12 with PGR.</summary>
+        private const int PodSites = 16;
+
+        // Poppy colours over the coca plant's own: green (not woody) stems, and its leaf texture tinted from coca's
+        // olive (sRGB 73, 96, 48 on average) to a poppy's cooler grey-green (about 82, 108, 88).
+        private static readonly Color StemColour = new(0.37f, 0.48f, 0.29f);
+        private static readonly Color LeafTint = new(1.115f, 1.12f, 1.72f);
+
         /// <summary>
-        /// Puts a poppy model under each coca growth stage and hides the coca meshes. The final stage's growth sites
-        /// become the model's 16 Anchor_Pod sites. Without the bundle the coca meshes are tinted instead.
+        /// Turns the coca plant into a poppy, keeping the game's own plant: every growth stage keeps the coca plant's
+        /// stems and textured leaves, recoloured; nodding buds, red flowers and young pods (DP_PoppyBud,
+        /// DP_PoppyFlower, DP_PoppyPodYoung) open at the branch tips as it grows. On the ripe stage the coca leaf
+        /// harvestables and red berries go, and each of its 16 highest growth sites carries a pod (DP_PodHarvestable).
+        /// Without the bundle it is only recoloured.
         /// </summary>
         private static void ApplyVisuals(Plant plant)
         {
             var stages = plant.GrowthStages;
-            for (var i = 0; i < stages.Length; i++)
+            var recoloured = new System.Collections.Generic.Dictionary<IntPtr, Material>();
+            foreach (var stage in stages)
+                Recolour(stage.transform, recoloured);
+            if (!ModAssets.Available || stages.Length < 2)
+                return;
+
+            var bud = ModAssets.Prefab("DP_PoppyBud");
+            var flower = ModAssets.Prefab("DP_PoppyFlower");
+            var young = ModAssets.Prefab("DP_PoppyPodYoung");
+            for (var i = 0; i < stages.Length - 1; i++)
             {
-                var stage = stages[i];
-                var model = ModAssets.Prefab(StageModels[Math.Min(i, StageModels.Length - 1)]);
-                if (model == null)
+                var (buds, flowers, pods) = Blooms[Math.Min(i, Blooms.Length - 1)];
+                var tips = Tips(stages[i].transform, buds + flowers + pods);
+                var rng = new System.Random(31 + i);
+                var k = 0;
+                // Flowers on the highest tips, then buds, then young pods.
+                foreach (var (prefab, count) in new[] { (flower, flowers), (bud, buds), (young, pods) })
                 {
-                    foreach (var renderer in stage.GetComponentsInChildren<Renderer>(true))
-                        renderer.material.SetColor("_BaseColor", new Color(0.36f, 0.55f, 0.3f));
+                    for (var n = 0; n < count && k < tips.Count; n++, k++)
+                        Sprig(prefab, stages[i].transform, tips[k], rng);
+                }
+            }
+
+            var ripe = stages[stages.Length - 1];
+            var allSites = ripe.GrowthSites?.Where(s => s != null).ToArray() ?? Array.Empty<Transform>();
+            foreach (var site in allSites)
+            {
+                // The coca leaves pre-placed on its sites.
+                for (var c = site.childCount - 1; c >= 0; c--)
+                {
+                    if (site.GetChild(c).GetComponent<PlantHarvestable>() != null)
+                        Object.DestroyImmediate(site.GetChild(c).gameObject);
+                }
+            }
+            var sites = allSites
+                .OrderByDescending(s => ripe.transform.InverseTransformPoint(s.position).y)
+                .Take(PodSites)
+                .ToArray();
+            // Like the coca prefab, every site carries its harvestable from the start; the game switches yield-many of
+            // them on when the plant is fully grown and the rest stay hidden.
+            foreach (var site in sites)
+            {
+                var pod = Object.Instantiate(PodHarvestable.gameObject, site, false);
+                pod.name = "PoppyPod_Harvestable";
+                Seat(pod.transform, site, plant.transform);
+            }
+            ripe.GrowthSites = new Il2CppReferenceArray<Transform>(sites);
+        }
+
+        /// <summary>Gives every coca stem and leaf material its poppy-coloured copy (one copy per material) and hides the
+        /// ripe coca plant's red berries.</summary>
+        private static void Recolour(Transform stage, System.Collections.Generic.Dictionary<IntPtr, Material> done)
+        {
+            foreach (var renderer in stage.GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer.name.ToLowerInvariant().Contains("berr") ||
+                    renderer.sharedMaterials.Any(m => m != null && m.name.ToLowerInvariant().Contains("berry")))
+                {
+                    renderer.enabled = false;
                     continue;
                 }
-
-                foreach (var renderer in stage.GetComponentsInChildren<Renderer>(true))
-                    renderer.enabled = false;
-                var visual = Object.Instantiate(model, stage.transform, false);
-
-                if (i == stages.Length - 1)
+                var materials = renderer.sharedMaterials;
+                var changed = false;
+                for (var i = 0; i < materials.Length; i++)
                 {
-                    var sites = visual.GetComponentsInChildren<Transform>(true)
-                        .Where(t => t.name.StartsWith(SitePrefix))
-                        .OrderBy(t => t.name)
-                        .ToArray();
-                    if (sites.Length > 0)
+                    var m = materials[i];
+                    if (m == null || !m.HasProperty("_BaseColor"))
+                        continue;
+                    var name = m.name.ToLowerInvariant();
+                    var leaf = name.Contains("leaf");
+                    if (!leaf && !name.Contains("stem"))
+                        continue;
+                    if (!done.TryGetValue(m.Pointer, out var copy))
                     {
-                        // Like the coca prefab, every site carries its harvestable from the start; the game switches
-                        // yield-many sites on when the plant is fully grown and the rest stay hidden.
-                        foreach (var site in sites)
-                        {
-                            var pod = Object.Instantiate(PodHarvestable.gameObject, site, false);
-                            pod.name = "PoppyPod_Harvestable";
-                            pod.transform.localPosition = Vector3.zero;
-                            pod.transform.localRotation = Quaternion.identity;
-                            pod.transform.localScale = Vector3.one;
-                        }
-                        stage.GrowthSites = new Il2CppReferenceArray<Transform>(sites);
+                        copy = new Material(m) { name = leaf ? "poppy leaf mat" : "poppy stem mat" };
+                        copy.hideFlags |= HideFlags.DontUnloadUnusedAsset;
+                        copy.SetColor("_BaseColor", leaf ? LeafTint : StemColour);
+                        done[m.Pointer] = copy;
                     }
-                    else
-                        MelonLogger.Warning("DP_PoppyPlant_Final has no Anchor_Pod sites; the poppy keeps the coca leaf sites.");
+                    materials[i] = copy;
+                    changed = true;
                 }
+                if (changed)
+                    renderer.sharedMaterials = materials;
             }
         }
 
+        /// <summary>Up to <paramref name="count"/> branch tips of a growth stage, in the stage's own space, best first:
+        /// its high leaves, favouring those out on side branches (so flowers open around the plant, not stacked up the
+        /// main stem), 16 cm apart where possible.</summary>
+        private static System.Collections.Generic.List<Vector3> Tips(Transform stage, int count)
+        {
+            var tips = new System.Collections.Generic.List<Vector3>();
+            if (count <= 0)
+                return tips;
+            var leaves = stage.GetComponentsInChildren<Renderer>(true)
+                .Where(r => r.name.StartsWith("Leaf"))
+                .Select(r => stage.InverseTransformPoint(r.transform.position))
+                .OrderByDescending(p => p.y + 1.5f * new Vector2(p.x, p.z).magnitude)
+                .ToList();
+            foreach (var minimum in new[] { 0.16f, 0.08f })
+            {
+                foreach (var p in leaves)
+                {
+                    if (tips.Count >= count)
+                        break;
+                    if (tips.All(t => (t - p).sqrMagnitude > minimum * minimum))
+                        tips.Add(p);
+                }
+            }
+            return tips;
+        }
+
+        private static void Sprig(GameObject prefab, Transform stage, Vector3 tip, System.Random rng)
+        {
+            if (prefab == null)
+                return;
+            var sprig = Object.Instantiate(prefab, stage, false).transform;
+            sprig.localPosition = tip;
+            sprig.localRotation = Quaternion.Euler((float)(rng.NextDouble() * 20 - 10), (float)(rng.NextDouble() * 360), (float)(rng.NextDouble() * 20 - 10));
+        }
+
+        /// <summary>Stands a pod up on its growth site, leaning a little away from the plant's centre, at the plant's scale.</summary>
+        private static void Seat(Transform pod, Transform site, Transform plant)
+        {
+            var up = plant.up;
+            var outward = Vector3.ProjectOnPlane(site.position - plant.position, up);
+            var direction = (up + (outward.sqrMagnitude > 1e-6f ? outward.normalized * 0.3f : Vector3.zero)).normalized;
+            pod.localPosition = Vector3.zero;
+            pod.rotation = Quaternion.FromToRotation(up, direction) * plant.rotation;
+            pod.localScale = Vector3.one * (plant.lossyScale.x / Mathf.Max(1e-4f, site.lossyScale.x));
+        }
+
         /// <summary>
-        /// The game parents each harvestable to its growth site and re-scales/rotates it for the coca leaf sites. Poppy
-        /// sites already carry the stalk's lean and height, so the pod sits on its site unchanged.
+        /// The game parents each harvestable to its growth site and turns and scales it for a coca leaf. A pod stands
+        /// up from its branch instead, leaning a little outward, at the plant's own scale.
         /// </summary>
         internal static void SeatPods(Plant plant)
         {
@@ -199,11 +302,8 @@ namespace DrugsPlus.Growing
                 for (var i = 0; i < site.childCount; i++)
                 {
                     var child = site.GetChild(i);
-                    if (child.GetComponent<PlantHarvestable>() == null)
-                        continue;
-                    child.localPosition = Vector3.zero;
-                    child.localRotation = Quaternion.identity;
-                    child.localScale = Vector3.one;
+                    if (child.GetComponent<PlantHarvestable>() != null)
+                        Seat(child, site, plant.transform);
                 }
             }
         }

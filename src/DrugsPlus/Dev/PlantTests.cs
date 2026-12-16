@@ -169,8 +169,8 @@ namespace DrugsPlus.Dev
                 $"{pot.Plant.ActiveHarvestables.Count} active, {VisiblePods(pot)} pods shown (expected {podCount})");
             var pod = pot.Plant.FinalGrowthStage.GrowthSites.FirstOrDefault(s => s != null && s.gameObject.activeInHierarchy)?.GetComponentInChildren<PlantHarvestable>();
             ctx.Check("pod.harvestable", pod != null && pod.Product?.ID == Ids.FreshPods && pod.ProductQuantity == 1 && pod.GetComponentInChildren<Collider>() != null &&
-                                         pod.transform.localScale == Vector3.one,
-                pod != null ? $"'{pod.name}' gives {pod.ProductQuantity}x {pod.Product?.ID}, scale {pod.transform.localScale}" : "no pod");
+                                         Mathf.Abs(pod.transform.lossyScale.x - pot.Plant.transform.lossyScale.x) < 0.01f,
+                pod != null ? $"'{pod.name}' gives {pod.ProductQuantity}x {pod.Product?.ID}, world scale {pod.transform.lossyScale.x:0.00} (plant {pot.Plant.transform.lossyScale.x:0.00})" : "no pod");
 
             var harvest = pot.Plant.GetHarvestedProduct(podCount);
             ctx.Check("harvest.product", harvest != null && harvest.ID == Ids.FreshPods && harvest.Quantity == podCount,
@@ -255,12 +255,12 @@ namespace DrugsPlus.Dev
                 return;
             var potY = pot.transform.position.y;
             var visual = plant.GetComponentsInChildren<Transform>(true)
-                .FirstOrDefault(t => t.name.StartsWith("DP_PoppyPlant_") && t.gameObject.activeInHierarchy);
+                .FirstOrDefault(t => t.name.StartsWith("DP_Poppy") && t.gameObject.activeInHierarchy);
             var others = pot.GetComponentsInChildren<Renderer>(true)
                 .Where(r => r.enabled && r.gameObject.activeInHierarchy && !r.transform.IsChildOf(plant.transform))
                 .Select(r => $"{r.name} top {r.bounds.max.y - potY:0.000}");
             ctx.Info($"{name}.layout",
-                (visual != null ? $"{visual.name} at y {visual.position.y - potY:0.000}, scale {visual.lossyScale.x:0.00} (parent local {visual.parent.localScale.x:0.00}, plant {plant.transform.lossyScale.x:0.00})" : "no poppy model") +
+                (visual != null ? $"{visual.name} at y {visual.position.y - potY:0.000}, scale {visual.lossyScale.x:0.00} (parent local {visual.parent.localScale.x:0.00}, plant {plant.transform.lossyScale.x:0.00})" : "no poppy sprig showing") +
                 $"; pot renderers: {string.Join(", ", others)}");
 
             // Soil surface vs plant container for every pot type in the save (the models' origin should sit on the soil).

@@ -18,8 +18,7 @@ namespace DrugsPlus.Dev
         {
             "DP_PoppySeedPacket", "DP_FreshPods", "DP_ScoredPods", "DP_CuredPods", "DP_RawOpiumGum", "DP_BasePowder",
             "DP_PercPill", "DP_PercTablet", "DP_PercPillPile", "DP_LancingTool", "DP_FlatScraper",
-            "DP_PoppyPlant_Stage1", "DP_PoppyPlant_Stage2", "DP_PoppyPlant_Stage3", "DP_PoppyPlant_Stage4",
-            "DP_PoppyPlant_Final", "DP_PodHarvestable",
+            "DP_PoppyBud", "DP_PoppyFlower", "DP_PoppyPodYoung", "DP_PodHarvestable",
             "DP_CuttingTable", "DP_Refinery", "DP_PillPress",
             "DP_Pod_Fresh", "DP_Pod_Scored", "DP_Pod_Dried", "DP_Pod_Husk", "DP_GumLump",
         };

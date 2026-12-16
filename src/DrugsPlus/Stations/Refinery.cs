@@ -3,7 +3,9 @@ using System.Collections;
 using DrugsPlus.Content;
 using Il2CppScheduleOne;
 using Il2CppScheduleOne.ItemFramework;
+using Il2CppScheduleOne.ObjectScripts;
 using Il2CppScheduleOne.PlayerScripts;
+using Il2CppScheduleOne.StationFramework;
 using Il2CppTMPro;
 using MelonLoader;
 using UnityEngine;
@@ -84,6 +86,48 @@ namespace DrugsPlus.Stations
     }
 
     /// <summary>
+    /// The pot's heating, with the game's own chemistry-station numbers (measured on its Bunsen burner and boiling
+    /// flask, see docs): the gas dial turns up at 2/s while held and down at 2/s when let go; the temperature's rate
+    /// moves toward 200 × (dial − T/500) at 80 °/s², so it settles at 500 °C × the dial and coasts on after a change.
+    /// Like the game's recipes the target is 250 ± 25 °C.
+    /// </summary>
+    internal sealed class HeatModel
+    {
+        public const float MaxTemperature = 500f, MaxVelocity = 200f, Acceleration = 80f, DialSpeed = 2f;
+        public const float CookTemperature = 250f, Tolerance = 25f;
+        public const float InRangeSeconds = 3f;
+        private const float Ambient = 20f;
+
+        public float Dial { get; private set; }
+        public float Celsius { get; private set; } = Ambient;
+        public float Velocity { get; private set; }
+        public float InRange { get; private set; }
+        public float Overheated { get; private set; }
+        public bool Started { get; private set; }
+        public bool InRangeNow => Mathf.Abs(Celsius - CookTemperature) <= Tolerance;
+        public bool Overheating => Celsius > CookTemperature + Tolerance;
+
+        /// <summary>0-1: a clean run gives 1; every second spent overheating costs 40%.</summary>
+        public float Score => Mathf.Clamp01(1f - Overheated * 0.4f);
+
+        public void Step(bool held, float dt)
+        {
+            Dial = Mathf.MoveTowards(Dial, held ? 1f : 0f, DialSpeed * dt);
+            var target = MaxVelocity * (Dial - Celsius / MaxTemperature);
+            Velocity = Mathf.MoveTowards(Velocity, target, Acceleration * dt);
+            Celsius = Mathf.Clamp(Celsius + Velocity * dt, 0f, MaxTemperature);
+            if (Dial > 0f)
+                Started = true;
+            if (!Started)
+                return;
+            if (InRangeNow)
+                InRange += dt;
+            if (Overheating)
+                Overheated += dt;
+        }
+    }
+
+    /// <summary>
     /// Refinery. Load the slots (4 Raw Opium Gum, Acid, Gasoline), press BEGIN, then on the bench: click the gum
     /// into the pot, click the acid to pour it, click the gasoline to fill the burner, and hold the burner knob to keep
     /// the gauge needle in the green for a few seconds. Then it cooks on its own (flame, timer on the box); the Base
@@ -93,16 +137,12 @@ namespace DrugsPlus.Stations
     {
         private enum Step { Idle, Gum, Acid, Fuel, Heat }
 
-        private const float HeatSeconds = 6f;
-        private const float BandLow = 0.55f, BandHigh = 0.78f;
 
         private StationManager.Runtime _runtime;
         private StationSlots _slots;
         private NativeStationUI _ui;
         private Step _step;
         private bool _busy;
-        private float _temperature, _heatTime, _inBand;
-        private bool _heating;
         private Transform _hovered;
 
         public StationSlots Slots => _slots;
@@ -137,7 +177,7 @@ namespace DrugsPlus.Stations
                 StationSounds.Play(StationSound.Ding, _runtime.Root.transform.position);
             if (_slots.Save() && _step == Step.Idle && !_busy)
                 RefineryVisuals.Refresh(_runtime, true);
-            RefineryVisuals.Animate(_runtime, state, _step == Step.Heat ? _temperature : (float?)null);
+            RefineryVisuals.Animate(_runtime, state, _step == Step.Heat ? _heat : null);
 
             if (state.Stage == RefineryStage.Cooking)
             {
@@ -202,7 +242,10 @@ namespace DrugsPlus.Stations
             foreach (var slot in _slots.Slots)
                 slot.SetIsRemovalLocked(false);
             _step = Step.Idle;
-            _heating = false;
+            _heat = new HeatModel();
+            _knobGrabbed = false;
+            _debugPerfectHeat = false;
+            RefineryVisuals.UpdateHeatReadout(_runtime, null);
             RefineryVisuals.Refresh(_runtime, true);
         }
 
@@ -454,47 +497,66 @@ namespace DrugsPlus.Stations
             }
         }
 
-        /// <summary>Hold the knob: the temperature climbs while held and falls when let go. Score = share of the
-        /// heating time the needle spent in the green.</summary>
+        /// <summary>
+        /// Heating, as at the game's chemistry station (its Bunsen burner and boiling flask, measured in game): hold the
+        /// burner knob and the gas turns up (fully in half a second), let go and it turns down. The pot's temperature
+        /// chases 500 °C × the flame with inertia (it keeps climbing after you let go), shown on the game's own
+        /// temperature readout above the pot and on the gauge. Hold it within 225-275 °C for 3 s; time spent above
+        /// the range (overheating) costs part of the batch.
+        /// </summary>
         private void Heat()
         {
             var mouse = Mouse.current;
             var onKnob = Raycast(RefineryVisuals.KnobName) != null;
-            var holding = _debugPerfectHeat
-                ? _temperature < (BandLow + BandHigh) / 2f
-                : mouse != null && mouse.leftButton.isPressed && (onKnob || _heating);
-            if (!_heating && holding)
-                _heating = true;
-            CursorManager.Instance?.SetCursorAppearance(holding ? CursorManager.ECursorType.Grab : onKnob ? CursorManager.ECursorType.OpenHand : CursorManager.ECursorType.Default);
-
-            var dt = Time.deltaTime;
-            _temperature = Mathf.Clamp01(_temperature + (holding ? 0.42f : -0.3f) * dt);
-            if (_heating)
+            bool held;
+            if (_debugPerfectHeat)
             {
-                _heatTime += dt;
-                if (_temperature >= BandLow && _temperature <= BandHigh)
-                    _inBand += dt;
+                // Self-tests: like a careful player, heat while the temperature, coasting, would stay below 250 °C.
+                held = _heat.Celsius + _heat.Velocity * Mathf.Abs(_heat.Velocity) / (2f * HeatModel.Acceleration) < HeatModel.CookTemperature;
             }
-            _ui.SetInstructions(_heating
-                ? $"Keep the needle in the green ({Mathf.Max(0f, HeatSeconds - _heatTime):0.0}s)"
-                : "Hold the burner knob to heat the pot; keep the needle in the green");
+            else
+            {
+                if (mouse != null && mouse.leftButton.wasPressedThisFrame && onKnob)
+                    _knobGrabbed = true;
+                if (mouse == null || !mouse.leftButton.isPressed)
+                    _knobGrabbed = false;
+                held = _knobGrabbed;
+            }
+            CursorManager.Instance?.SetCursorAppearance(held ? CursorManager.ECursorType.Grab : onKnob ? CursorManager.ECursorType.OpenHand : CursorManager.ECursorType.Default);
 
-            if (_heatTime < HeatSeconds)
+            _heat.Step(held, Time.deltaTime);
+            RefineryVisuals.UpdateHeatReadout(_runtime, _heat);
+
+            var left = Mathf.Max(0f, HeatModel.InRangeSeconds - _heat.InRange);
+            _ui.SetInstructions(!_heat.Started ? "Hold the burner knob to heat the pot to 250°C"
+                : _heat.Overheating ? "Too hot! Let go of the knob"
+                : _heat.InRangeNow ? $"Hold it there... {left:0.0}s"
+                : _heat.Celsius < HeatModel.CookTemperature ? "Heat it to 225-275°C"
+                : "Let it cool to 225-275°C");
+
+            if (_heat.InRange < HeatModel.InRangeSeconds)
                 return;
-            var score = Mathf.Clamp01(_inBand / (HeatSeconds * 0.8f));
+            var score = _heat.Score;
             foreach (var slot in _slots.Slots)
                 slot.SetIsRemovalLocked(false);
             RefineryLogic.Start(_slots, _runtime.State, score);
             _slots.Save();
             _step = Step.Idle;
-            _heating = false;
             _debugPerfectHeat = false;
-            _temperature = _heatTime = _inBand = 0f;
+            _knobGrabbed = false;
+            _heat = new HeatModel();
+            RefineryVisuals.UpdateHeatReadout(_runtime, null);
             CursorManager.Instance?.SetCursorAppearance(CursorManager.ECursorType.Default);
             StationSounds.Play(StationSound.Button, _runtime.Root.transform.position);
             RefineryVisuals.Refresh(_runtime, true);
-            MelonLogger.Msg($"Refinery started: {_runtime.State.Count} Base Powder (temperature {score:P0}).");
+            MelonLogger.Msg($"Refinery started: {_runtime.State.Count} Base Powder (heat score {score:P0}).");
         }
+
+        private HeatModel _heat = new HeatModel();
+        private bool _knobGrabbed;
+
+        /// <summary>Self-tests: the current heat state.</summary>
+        public HeatModel DebugHeat => _heat;
 
         // ------------------------------------------------------------------------------------------ motion
 
@@ -669,28 +731,30 @@ namespace DrugsPlus.Stations
             Animate(runtime, s, null);
         }
 
-        /// <summary>Per frame while open (and on refresh): flame and timer while cooking, needle position.</summary>
-        public static void Animate(StationManager.Runtime runtime, StationState s, float? temperature)
+        /// <summary>
+        /// Per frame while open (and on refresh): the flame (its size and the game's burner colours, orange when low to
+        /// blue when full), the knob (turned by the gas dial), the gauge needle (the temperature: its green arc is
+        /// 225-275 °C) and the cook timer. <paramref name="heat"/> is the heating step in progress, if any.
+        /// </summary>
+        public static void Animate(StationManager.Runtime runtime, StationState s, HeatModel heat)
         {
             var cooking = s.Stage == RefineryStage.Cooking;
+            var dial = heat?.Dial ?? (cooking ? 0.5f : 0f);
+            var celsius = heat?.Celsius ?? (cooking ? HeatModel.CookTemperature : 20f);
             var flame = Anchor(runtime, "Flame");
             if (flame != null)
             {
-                flame.gameObject.SetActive(cooking || temperature > 0.02f);
+                flame.gameObject.SetActive(dial > 0.01f);
                 var k = 1f + 0.08f * Mathf.Sin(Time.time * 23f) + 0.05f * Mathf.Sin(Time.time * 37f);
-                var heat = temperature ?? 1f;
-                flame.localScale = new Vector3(1f, Mathf.Max(0.2f, heat) * k, 1f);
-                Glow(flame);
+                flame.localScale = new Vector3(1f, Mathf.Lerp(0.35f, 1.15f, dial) * k, 1f);
+                Glow(flame, FlameColour(dial));
             }
             var needle = Anchor(runtime, "Gauge_Needle");
             if (needle != null)
-            {
-                var t = temperature ?? (cooking ? 0.66f : 0f);
-                needle.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(110f, -110f, t));
-            }
+                needle.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(110f, -110f, GaugeFraction(celsius)));
             var knob = Anchor(runtime, "Burner_Knob");
             if (knob != null)
-                knob.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(0f, -150f, temperature ?? (cooking ? 0.6f : 0f)));
+                knob.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(0f, -150f, dial));
             var timer = Space(runtime).Find("DP_Timer")?.GetComponent<TextMeshPro>();
             if (timer != null)
             {
@@ -699,16 +763,159 @@ namespace DrugsPlus.Stations
             }
         }
 
-        private static void Glow(Transform flame)
+        private static void Glow(Transform flame, Color colour)
         {
             foreach (var r in flame.GetComponentsInChildren<MeshRenderer>(true))
             {
                 var m = r.material; // own instance
-                if (m.IsKeywordEnabled("_EMISSION"))
-                    continue;
-                m.EnableKeyword("_EMISSION");
-                m.SetColor("_EmissionColor", new Color(1f, 0.45f, 0.08f) * 3f);
+                if (!m.IsKeywordEnabled("_EMISSION"))
+                    m.EnableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", colour * 3f);
+                if (m.HasProperty("_BaseColor"))
+                    m.SetColor("_BaseColor", colour);
             }
+        }
+
+        /// <summary>The game's Bunsen burner flame colours (its gradient at 0, ½ and 1).</summary>
+        private static Color FlameColour(float dial) => dial < 0.5f
+            ? Color.Lerp(new Color(1f, 0.577f, 0f), new Color(0.884f, 0.398f, 0.351f), dial * 2f)
+            : Color.Lerp(new Color(0.884f, 0.398f, 0.351f), new Color(0.297f, 0.555f, 1f), (dial - 0.5f) * 2f);
+
+        /// <summary>Needle position (0-1 of its sweep) for a temperature: the dial's painted green arc (59-77% of the
+        /// sweep) is 225-275 °C.</summary>
+        private static float GaugeFraction(float celsius)
+        {
+            const float low = HeatModel.CookTemperature - HeatModel.Tolerance, high = HeatModel.CookTemperature + HeatModel.Tolerance;
+            if (celsius <= low)
+                return Mathf.Lerp(0f, 0.59f, celsius / low);
+            if (celsius <= high)
+                return Mathf.Lerp(0.59f, 0.77f, (celsius - low) / (high - low));
+            return Mathf.Lerp(0.77f, 1f, (celsius - high) / (HeatModel.MaxTemperature - high));
+        }
+
+        /// <summary>The copied temperature canvas and the parts it updates.</summary>
+        private sealed class Readout
+        {
+            public GameObject Root;
+            public Il2CppTMPro.TextMeshProUGUI Label;
+            public UnityEngine.UI.Slider Slider;
+            public Vector2 LabelPosition;
+
+            public void Show(HeatModel heat)
+            {
+                if (Slider != null)
+                    Slider.value = heat.Celsius / HeatModel.MaxTemperature; // the slider runs 0-1
+                if (Label == null)
+                    return;
+                Label.text = $"{Mathf.RoundToInt(heat.Celsius)}° C";
+                Label.color = heat.Overheating ? new Color(1f, 0.35f, 0.3f) : Color.white;
+                // The game's label shakes when it overheats.
+                Label.rectTransform.anchoredPosition = LabelPosition + (heat.Overheating ? UnityEngine.Random.insideUnitCircle * 1.5f : Vector2.zero);
+            }
+        }
+
+        private static Readout _readout;
+        private static GameObject _burnerSound;
+        private static bool _soundOn;
+
+        /// <summary>
+        /// During heating: the game's own temperature readout (a copy of the chemistry station's boiling-flask canvas:
+        /// "250° C", a bar with the green target range and a marker) above the pot, and its burner's gas sound, pitched
+        /// by the flame. Null removes both.
+        /// </summary>
+        public static void UpdateHeatReadout(StationManager.Runtime runtime, HeatModel heat)
+        {
+            if (heat == null || runtime?.Root == null)
+            {
+                if (_readout?.Root != null)
+                    Object.Destroy(_readout.Root);
+                if (_burnerSound != null)
+                    Object.Destroy(_burnerSound);
+                _readout = null;
+                _burnerSound = null;
+                _soundOn = false;
+                return;
+            }
+
+            var pot = Anchor(runtime, "Anchor_PotCenter");
+            if ((_readout == null || _readout.Root == null) && pot != null)
+                _readout = CreateReadout(pot);
+            if (_burnerSound == null)
+                _burnerSound = CreateBurnerSound(Anchor(runtime, "Flame") ?? pot);
+
+            if (_readout?.Root != null)
+            {
+                _readout.Show(heat);
+                // Face the camera, like the game's readout.
+                var cam = Camera.main;
+                if (cam != null)
+                    _readout.Root.transform.rotation = Quaternion.LookRotation(_readout.Root.transform.position - cam.transform.position, Vector3.up);
+            }
+
+            var sound = _burnerSound != null ? _burnerSound.GetComponent<Il2CppScheduleOne.Audio.AudioSourceController>() : null;
+            if (sound != null)
+            {
+                var on = heat.Dial > 0.01f;
+                if (on != _soundOn)
+                {
+                    if (on)
+                        sound.Play();
+                    else
+                        sound.Stop();
+                    _soundOn = on;
+                }
+                sound.SetBasePitch(Mathf.Lerp(1f, 1.2f, heat.Dial));     // the game's FlamePitch curve
+                sound.SetBaseVolume(Mathf.Lerp(0.35f, 1f, heat.Dial));
+            }
+        }
+
+        private static BoilingFlask ChemistryFlask() =>
+            Registry.GetItem("chemistrystation")?.TryCast<Il2CppScheduleOne.ItemFramework.BuildableItemDefinition>()?.BuiltItem?
+                .GetComponentInChildren<BoilingFlask>(true);
+
+        private static Readout CreateReadout(Transform pot)
+        {
+            var flask = ChemistryFlask();
+            var source = flask?.TemperatureCanvas;
+            if (source == null)
+                return null;
+            var copy = Object.Instantiate(source.gameObject, pot.parent, false);
+            copy.name = "DP_TemperatureReadout";
+            // In front of the pot (stations face +z, toward the player), below the station screen's slots and title.
+            copy.transform.localPosition = pot.localPosition + new Vector3(0f, 0.11f, 0.22f);
+            copy.transform.localScale = Vector3.one * 0.0028f; // the canvas is 100 units wide: about 0.28 m
+            copy.SetActive(true);
+            var readout = new Readout { Root = copy };
+            foreach (var label in copy.GetComponentsInChildren<Il2CppTMPro.TextMeshProUGUI>(true))
+            {
+                if (label.name == "TemperatureLabel")
+                    readout.Label = label;
+            }
+            readout.Slider = copy.GetComponentInChildren<UnityEngine.UI.Slider>(true);
+            if (readout.Label != null)
+                readout.LabelPosition = readout.Label.rectTransform.anchoredPosition;
+            // The green target range: 225-275 °C of the bar's 0-500 °C.
+            foreach (var t in copy.GetComponentsInChildren<RectTransform>(true))
+            {
+                if (t.name != "RangeIndicator")
+                    continue;
+                t.anchorMin = new Vector2((HeatModel.CookTemperature - HeatModel.Tolerance) / HeatModel.MaxTemperature, t.anchorMin.y);
+                t.anchorMax = new Vector2((HeatModel.CookTemperature + HeatModel.Tolerance) / HeatModel.MaxTemperature, t.anchorMax.y);
+            }
+            return readout;
+        }
+
+        private static GameObject CreateBurnerSound(Transform at)
+        {
+            var burner = Registry.GetItem("chemistrystation")?.TryCast<Il2CppScheduleOne.ItemFramework.BuildableItemDefinition>()?.BuiltItem?
+                .GetComponentInChildren<BunsenBurner>(true);
+            var source = burner?.FlameSound;
+            if (source == null || at == null)
+                return null;
+            var copy = Object.Instantiate(source.gameObject, at, false);
+            copy.name = "DP_BurnerSound";
+            copy.transform.localPosition = Vector3.zero;
+            return copy;
         }
 
         private static void EnsureTimer(StationManager.Runtime runtime)
