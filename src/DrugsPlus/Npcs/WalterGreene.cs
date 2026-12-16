@@ -48,21 +48,28 @@ namespace DrugsPlus.Npcs
                 .WithSupplierDefaults(s => s
                     .WithOrderLimits(minimum: 360f, maximum: 3600f)
                     .WithDeliveryItem(Ids.PoppySeed)
+                    // The game shows these word for word (it fills no placeholders), so they name him outright; worded
+                    // and highlighted (<h1>...</h>) like the game's own supplier texts.
                     .WithRecommendationMessage(
-                        "You should meet my neighbour <NAME>. Retired florist, grows these lovely 'ornamental' poppies. " +
-                        "Very discreet. He can sort you out with <PRODUCT> - I've passed your number on.")
-                    .WithUnlockHint("You can now order <PRODUCT> from <NAME>."));
+                        "Thanks. My neighbour Walter is a retired florist who grows 'ornamental' poppies. " +
+                        "He can hook you up with poppy seeds. I've passed your number on to him.")
+                    .WithUnlockHint(
+                        "You can now order <h1>poppy seeds</h> from <h1>Walter Greene</h>. " +
+                        "Poppy plants yield <h1>poppy pods</h>, the raw material for <h1>Percocet</h>."));
         }
 
         protected override void OnCreated()
         {
-            base.OnCreated();
-
+            // Appearance first: base.OnCreated applies it to his world avatar. With an explicit phone portrait,
+            // S1API applies it nowhere later (only after generating a mugshot), so setting it afterwards left him a
+            // bald, undressed default avatar in the world.
             Appearance
                 .Set<Gender>(0f)
                 .Set<Height>(0.97f)
                 .Set<Weight>(0.28f)
-                .Set<SkinColor>(new Color32(228, 192, 164, 255))
+                // A light tone from the game's own NPC palette (e.g. Robert Carter). Must be a Color: S1API ignores a
+                // Color32 here (he kept the base avatar's dark default skin).
+                .Set<SkinColor>((Color)new Color32(230, 174, 140, 255))
                 .Set<HairColor>(new Color(0.8f, 0.8f, 0.78f))
                 .Set<HairStyle>("Avatar/Hair/receding/Receding")
                 .Set<EyebrowScale>(1.05f)
@@ -76,6 +83,8 @@ namespace DrugsPlus.Npcs
                 .WithAccessoryLayer<Head>("Avatar/Accessories/Head/SmallRoundGlasses/SmallRoundGlasses", new Color(0.18f, 0.18f, 0.18f))
                 .WithAccessoryLayer<Feet>("Avatar/Accessories/Feet/DressShoes/DressShoes", new Color(0.32f, 0.21f, 0.13f))
                 .Build();
+
+            base.OnCreated();
         }
     }
 }

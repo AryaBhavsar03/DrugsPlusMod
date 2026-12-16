@@ -26,7 +26,7 @@ namespace DrugsPlus.Dev
 
         private static readonly (string ItemId, string Icon)[] Icons =
         {
-            (Ids.PoppySeed, "DP_PoppySeedPacket_Icon"), (Ids.FreshPods, "DP_FreshPods_Icon"), (Ids.ScoredPods, "DP_ScoredPods_Icon"),
+            (Ids.PoppySeed, "PoppySeed_Icon" /* rendered from its vial at load */), (Ids.FreshPods, "DP_FreshPods_Icon"), (Ids.ScoredPods, "DP_ScoredPods_Icon"),
             (Ids.CuredPods, "DP_CuredPods_Icon"), (Ids.RawOpiumGum, "DP_RawOpiumGum_Icon"), (Ids.BasePowder, "DP_BasePowder_Icon"),
         };
 

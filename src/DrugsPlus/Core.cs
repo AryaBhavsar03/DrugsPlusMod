@@ -20,7 +20,7 @@ namespace DrugsPlus
     public sealed class Core : MelonMod
     {
         public const string ModName = "DrugsPlus";
-        public const string ModVersion = "0.2.0";
+        public const string ModVersion = "0.2.1";
         public const string ModAuthor = "Aryab";
 
         public override void OnInitializeMelon()

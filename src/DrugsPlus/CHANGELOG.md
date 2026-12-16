@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1
+
+- **Fixed: planting Poppy Seeds by hand** sowed a coca plant and used up no seed. The held seed vial was the coca one, and it carries its own seed.
+- **Poppy Seed vial:** the Poppy Seed now comes in the game's own seed vial, in hand, on shelves and when you pour it into a pot. It has a red POPPY label with a poppy flower and slate-grey poppy seed. Its inventory icon shows that vial, like the game's seed icons.
+- **Fixed: Walter Greene was bald and undressed in the world**, and darker-skinned than intended. His outfit, hair, glasses and moustache now show.
+- **Walter's phone picture** is a proper mugshot like the other contacts': his face on a clear background, instead of a dark crop of a room.
+- **Fixed: the unlock message** read "You can now order `<PRODUCT>` from `<NAME>`." It now names Poppy Seeds and Walter Greene, highlighted like the game's own messages, and his recommendation text is worded like theirs.
+
 ## 0.2.0
 
 - **Poppies you can count:** a ripe plant shows its actual pods (8, or 12 with PGR) and you snip each one with trimmers, like weed. New growth stages: buds, flowers, then pods.

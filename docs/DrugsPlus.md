@@ -55,9 +55,20 @@ From the v2 probe (`Run-SelfTest.ps1 -Suite probe`, `src/DrugsPlus/Dev/Probe.cs`
 - **Station parts:** the game's stations stand on a shared **2 × 1 m metal table** (top surface at y 0.97) with **0.47 × 0.57 m steel trays**, and **face +z**. Plain metals and plastics use "WorldspaceUV" materials (`metal_mediumlightgrey_mat`, `metal_mediumgrey_mat`, `metal_mediumdarkgrey_mat`, `metal light black`, `plastic white mat`) that texture by world position. The game's plants use flat, muted colours with smoothness 0.
 - **Grow pots:** the plant's origin sits 0.024 m below the soil surface (air pot and moisture-preserving pot alike), and the coca growth stage is scaled 1.2.
 
+From the 0.2.1 probes (`-Suite probe-seed`, `-Suite probe-portrait`):
+- **Seed vials:** a seed definition has three vial prefabs: held (`Equippable_Seed`, which **stores its own `SeedDefinition`**, so planting by hand sows and uses up *that* seed), on shelves (`StoredItem`), and the one you open and pour (`FunctionSeedPrefab`). Each is a cap, glass, a wrap-around label (`<x> seed label mat`, a 1024 px texture: band rows 245–517, lettering at the right) and a seed of two materials (`<x> seed mat`, `<x> seed inner mat`). The empty vial thrown away after sowing (`WeedSeed_Trash`) is shared by all seeds and has a blank paper label. The seed icons are 256 px with a tall sprite rect (coca: 73 × 225 at 89, 14).
+- **Supplier texts** are shown word for word: the game fills in no placeholders. They highlight with `<h1>…</h>`, e.g. "You can now order `<h1>`weed seeds`</h>` from `<h1>`Albert Hoover`</h>`."
+- **Rendering:** the URP asset (`URP_2High`) has three renderers. The main one (0, deferred) runs the game's fog (`ScheduleOneFogFeature`), volumetric fog, Beautify, god rays, SSAO, decals, outlines and more. The fog paints the background even for a solid-colour camera. Renderer 1 is a fog depth renderer and renderer 2 a plain forward renderer. The icon layer is `RuntimePreviewGeneration` (20); "IconGeneration" doesn't exist, and layer 31 is "Sky".
+- **NPC avatars:** NPC mugshots are 512 px. There is **no mugshot rig in the world**; S1API improvises one from the character-creator avatar placed in the world, so its captures show the room behind. The applied skin colour is `Avatar.Appearance._appliedSkinColor` (light NPCs use palette values such as (230, 174, 140) and (206, 162, 126)). `AvatarLookController.OverrideLookTarget` points the head and eyes for a frame.
+
 ## How the poppy works
 
 - **Poppy Seed** (`dp_poppy_seed`) is a clone of the coca seed definition and **the poppy plant** a clone of the coca plant prefab (`Growing/PoppyPlant.cs`). Planting, watering, growth, quality, additives, harvesting, saving and **botanist employees** all run through the game's own pot code.
+- **Its seed vial** (`Growing/PoppySeedVisuals.cs`) is made of copies of the coca seed's held, shelf and pouring vials.
+  - **Label:** a POPPY label (`Growing/PoppySeedLabel.cs`). It is built at load from the game's coca label: the band is recoloured poppy red, "COCA" is painted out, and our overlay goes on top (`unity/.../DrugsPlus/Textures/DP_PoppySeedLabelOverlay.png`, drawn by `tools/Make-PoppySeedLabel.ps1`). Only the overlay ships with the mod.
+  - **Seed:** slate blue-grey.
+  - **Held vial:** it must be our own copy, because the held vial stores its seed. With coca's, planting a Poppy Seed by hand sowed coca and used up no Poppy Seed.
+  - **Inventory icon:** rendered from the vial at load (`Content/IsolatedRender.cs`), framed and lit like the game's seed icons (the glass is dimmed to match them). The bundle's packet icon is only a fallback.
 - **Pods you can count:** the final growth stage (`DP_PoppyPlant_Final`) has 16 growth sites, each carrying a harvestable **stalk with its pod** (`DP_PodHarvestable`, a copy of the coca harvestable that gives 1 Fresh Green Pod). The game shows exactly what the plant will give: **8 pods, 12 with PGR**. Snip each one with trimmers, like weed.
 - **Growth stages:** sprout → young plant with nodding buds → 8 tall stalks, 3 in flower → young green pods → the ripe plant.
 
@@ -90,7 +101,13 @@ All three are built and behave like the game's own stations:
 `Npcs/WalterGreene.cs` is an S1API custom NPC with `IsSupplier`. S1API builds the game's own supplier systems around him: meetups, dead drops, debt, a phone shop and a delivery vehicle.
 
 - **Identity:** `walter_greene` (permanent; the supplier's saved stash and shop are derived from it). Region Suburbia, "Timid" voice at a lower pitch.
-- **Look:** a retired florist, with grey receding hair, small round glasses, grey moustache, green flannel shirt, brown open vest, green apron and khaki trousers. **Phone portrait:** `Assets/Portraits/walter_greene.png`.
+- **Look:** a retired florist, with grey receding hair, small round glasses, grey moustache, green flannel shirt, brown open vest, green apron and khaki trousers.
+  - The appearance is set **before** `base.OnCreated()`: S1API applies it to his world avatar there. With an explicit portrait it is applied nowhere later (only after a generated mugshot), so setting it afterwards left him bald and undressed in the world.
+  - S1API's colour setters take a `Color` (or a hex `uint`) and silently ignore a `Color32`.
+- **Phone portrait:** `Assets/Portraits/walter_greene.png` (512 px, transparent).
+  - It is rendered from his own avatar by `-Suite probe-portrait` (`Dev/PortraitProbe.cs`): face square-on, gaze on the camera, framed and lit like the game's mugshots. The probe also renders a nearby native NPC next to that NPC's own mugshot, for comparison.
+  - Copy `walter_portrait.png` from the probe's output after changing his look.
+- **Texts:** the recommendation and unlock hint name him outright and highlight like the game's own: "You can now order `<h1>`poppy seeds`</h>` from `<h1>`Walter Greene`</h>`. …"
 - **Shop:** Poppy Seeds ($120 each). Order limits $360–$3,600.
 - **Unlock:** by **recommendation** from `karen_kennedy`, `harold_colt` or `jackie_stevenson`, so only once Suburbia is unlocked. Customers can recommend from a normalized relationship of **0.50**; a supplier recommendation is guaranteed at **0.60**.
 - **Between meetups** he stays hidden at the native suppliers' holding spot (68.1, 0, -182.4).

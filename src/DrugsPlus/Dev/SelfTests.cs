@@ -84,6 +84,7 @@ namespace DrugsPlus.Dev
             // Phase 2: plant a poppy in a real pot and half-grow it (saved for stage 2), then grow and harvest it.
             var pot = new Il2CppScheduleOne.ObjectScripts.Pot[1];
             yield return PlantTests.PlantHalfGrown(ctx, pot);
+            yield return PlantTests.SowByHand(ctx, pot[0]); // planting from the hand, through the game's sowing task
 
             // Stations: place them and run the whole chain the way a player does; the Cutting Table keeps contents for stage 2.
             yield return StationTests.Run(ctx);

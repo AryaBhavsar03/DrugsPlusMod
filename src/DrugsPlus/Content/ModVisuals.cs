@@ -34,6 +34,12 @@ namespace DrugsPlus.Content
             var applied = 0;
             foreach (var (itemId, iconName) in ItemIcons)
             {
+                // The Poppy Seed shows its own vial, rendered at load time (the packet icon is the fallback).
+                if (itemId == Ids.PoppySeed && Growing.PoppySeedVisuals.Icon != null)
+                {
+                    applied++;
+                    continue;
+                }
                 var sprite = ModAssets.Icon(iconName);
                 var definition = Registry.GetItem(itemId);
                 if (sprite == null || definition == null)

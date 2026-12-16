@@ -23,12 +23,33 @@ namespace S1Modding.Editor
         private const string IconFolder = ModFolder + "/Icons/";
         private const string ModelFolder = ModFolder + "/Models/";
 
-        public override uint GetVersion() => 2;
+        private const string TextureFolder = ModFolder + "/Textures/";
+
+        public override uint GetVersion() => 3;
 
         private void OnPreprocessTexture()
         {
-            if (!assetPath.StartsWith(IconFolder, StringComparison.Ordinal) ||
-                !assetPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+            if (!assetPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                return;
+
+            // Textures the mod reads pixel by pixel at load time (e.g. the Poppy Seed label overlay): readable,
+            // uncompressed, exact.
+            if (assetPath.StartsWith(TextureFolder, StringComparison.Ordinal))
+            {
+                var texture = (TextureImporter)assetImporter;
+                texture.textureType = TextureImporterType.Default;
+                texture.isReadable = true;
+                texture.sRGBTexture = true;
+                texture.alphaSource = TextureImporterAlphaSource.FromInput;
+                texture.alphaIsTransparency = true;
+                texture.mipmapEnabled = false;
+                texture.npotScale = TextureImporterNPOTScale.None;
+                texture.maxTextureSize = 2048;
+                texture.textureCompression = TextureImporterCompression.Uncompressed;
+                return;
+            }
+
+            if (!assetPath.StartsWith(IconFolder, StringComparison.Ordinal))
                 return;
 
             var importer = (TextureImporter)assetImporter;

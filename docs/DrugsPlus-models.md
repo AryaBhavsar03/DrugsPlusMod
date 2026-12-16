@@ -41,7 +41,8 @@ Each generator module has a `BUILDERS` dict of name → function. Item models ar
 
 | Model | Used for |
 |---|---|
-| `DP_PoppySeedPacket`, `DP_FreshPods`, `DP_ScoredPods`, `DP_CuredPods`, `DP_RawOpiumGum`, `DP_BasePowder` | Item icons, and the items' 3D look on shelves, on the drying rack (pods hang by their stems) and in hand (`Content/ItemVisuals.cs`) |
+| `DP_FreshPods`, `DP_ScoredPods`, `DP_CuredPods`, `DP_RawOpiumGum`, `DP_BasePowder` | Item icons, and the items' 3D look on shelves, on the drying rack (pods hang by their stems) and in hand (`Content/ItemVisuals.cs`) |
+| `DP_PoppySeedPacket` | Only a fallback icon. The Poppy Seed uses the game's seed vial with a POPPY label, and its icon is rendered from that vial at load (see `docs/DrugsPlus.md`) |
 | `DP_PercPill`, `DP_PercPillPile` | Percocet loose, held and inside baggies and jars (icon generated from the pile); pressed pills and output piles on the Pill Press |
 | `DP_PoppyPlant_Stage1..4` | Growth stages: sprout; young plant with 4 nodding buds; 8 stalks, 3 in flower; young pods |
 | `DP_PoppyPlant_Final` | The ripe plant's leafy base with **16 growth sites** (`Anchor_Pod_01..16`) at the soil, each turned for its stalk's lean and scaled for its height |

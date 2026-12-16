@@ -97,6 +97,10 @@ namespace DrugsPlus.Growing
             Seed.PlantPrefab = PlantPrefab;
             PlantPrefab.SeedDefinition = Seed;
 
+            // Its own vials (held, stored, planting): POPPY label, poppy-coloured seed, and a held seed that knows it
+            // is a Poppy Seed (so planting uses up a Poppy Seed, not a coca seed).
+            PoppySeedVisuals.Apply(Seed, cocaSeed);
+
             MelonLogger.Msg($"Registered {Ids.PoppySeed} (poppy plant cloned from coca, {PlantPrefab.GrowthStages.Length} stages, " +
                             $"{PlantPrefab.FinalGrowthStage?.GrowthSites?.Length} pod sites, " +
                             $"{(ModAssets.Available ? "custom models" : "placeholder visuals")}).");

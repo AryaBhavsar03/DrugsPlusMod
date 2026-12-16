@@ -46,6 +46,15 @@ namespace DrugsPlus.Content
 
         private static readonly System.Collections.Generic.HashSet<string> ShadersFixed = new();
 
+        /// <summary>A texture by name (e.g. "DP_PoppySeedLabel", from the bundle's Textures folder), or null.</summary>
+        public static Texture2D Texture(string name)
+        {
+            var texture = Available ? AssetBundleLoader.LoadAsset<Texture2D>(_bundle, name) : null;
+            if (texture != null)
+                texture.hideFlags |= HideFlags.DontUnloadUnusedAsset;
+            return texture;
+        }
+
         /// <summary>An icon sprite by name (e.g. "DP_FreshPods_Icon"), or null.</summary>
         public static Sprite Icon(string name) => Available ? AssetBundleLoader.LoadAsset<Sprite>(_bundle, name) : null;
 

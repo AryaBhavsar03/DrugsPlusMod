@@ -5,7 +5,7 @@
   -->
   <PropertyGroup>
     <AssemblyName>DrugsPlus</AssemblyName>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
   </PropertyGroup>
 
   <ItemGroup Label="NPC phone portraits (resource name: Portraits.FILE.png)">

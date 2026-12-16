@@ -41,6 +41,67 @@ namespace DrugsPlus.Dev
                 $"coca harvestable gives '{cocaPlant?.Harvestable?.Product?.ID}'");
         }
 
+        /// <summary>
+        /// Planting from the hand, as the player does: hold a Poppy Seed, start the game's sowing task on an empty pot,
+        /// finish it. The pot must grow a poppy (not coca) and exactly one Poppy Seed must be used up.
+        /// </summary>
+        public static IEnumerator SowByHand(HarnessContext ctx, Pot exclude)
+        {
+            var seed = Registry.GetItem(Ids.PoppySeed)?.TryCast<SeedDefinition>();
+            var held = seed?.Equippable?.TryCast<Il2CppScheduleOne.Equipping.Equippable_Seed>();
+            ctx.Check("seed.held", held != null && held.Seed?.ID == Ids.PoppySeed, $"the held Poppy Seed plants '{held?.Seed?.ID}'");
+            var cocaHeld = Registry.GetItem(Ids.Game.CocaSeed)?.TryCast<SeedDefinition>()?.Equippable?.TryCast<Il2CppScheduleOne.Equipping.Equippable_Seed>();
+            ctx.Check("coca.held.untouched", cocaHeld?.Seed?.ID == Ids.Game.CocaSeed, $"the held coca seed plants '{cocaHeld?.Seed?.ID}'");
+
+            var pots = Object.FindObjectsOfType<Pot>()
+                .Where(p => p != null && p != exclude && p.NPCUserObject == null && (exclude == null || p.OwnerGrid == exclude.OwnerGrid))
+                .OrderBy(p => p.potConfiguration?.AssignedBotanist?.SelectedNPC != null ? 1 : 0)
+                .ToArray();
+            var pot = pots.FirstOrDefault(p => !p.ContainsGrowable());
+            if (pot == null && pots.Length > 0)
+            {
+                // All in use: empty one, as clearing out a pot does in play (test save copy only).
+                pot = pots[0];
+                pot.OnPlantFullyHarvested();
+                yield return new WaitForSeconds(0.5f);
+            }
+            if (!ctx.Check("sow.pot", pot != null && !pot.ContainsGrowable(), pot != null ? pot.name : "no pot"))
+                yield break;
+            pot.SetSoilData_Server("soil", pot.SoilCapacity, 3);
+            pot.SetMoistureData_Server(pot.MoistureCapacity);
+
+            Il2CppScheduleOne.Console.SubmitCommand($"give {Ids.PoppySeed} 3");
+            yield return new WaitForSeconds(0.6f);
+            var inventory = Il2CppScheduleOne.PlayerScripts.PlayerInventory.Instance;
+            var slot = inventory.hotbarSlots.ToArray().FirstOrDefault(s => s?.ItemInstance?.ID == Ids.PoppySeed);
+            if (!ctx.Check("sow.slot", slot != null, "Poppy Seeds in the hotbar"))
+                yield break;
+            var before = (int)inventory.GetAmountOfItem(Ids.PoppySeed);
+            inventory.Equip(slot);
+            yield return new WaitForSeconds(0.8f);
+            var hand = inventory.Equippable?.TryCast<Il2CppScheduleOne.Equipping.Equippable_Seed>();
+            ctx.Check("sow.equipped", hand != null && hand.Seed?.ID == Ids.PoppySeed, $"in hand: '{inventory.Equippable?.name}' plants '{hand?.Seed?.ID}'");
+            yield return ctx.Screenshot("12a_seed_in_hand");
+            if (hand == null)
+                yield break;
+
+            hand.StartSowSeedTask(pot);
+            yield return new WaitForSeconds(1.2f);
+            var task = Il2CppScheduleOne.PlayerTasks.TaskManager.Instance?.CurrentTask?.TryCast<Il2CppScheduleOne.PlayerTasks.SowSeedTask>();
+            ctx.Check("sow.task", task != null && task.definition?.ID == Ids.PoppySeed, $"sowing '{task?.definition?.ID}'");
+            yield return ctx.Screenshot("12b_sowing");
+            if (task == null)
+                yield break;
+
+            task.Success();
+            yield return new WaitForSeconds(1.2f);
+            var after = (int)inventory.GetAmountOfItem(Ids.PoppySeed);
+            ctx.Check("sow.planted", PoppyPlant.IsPoppy(pot.Plant) && after == before - 1,
+                $"pot grows '{pot.Plant?.SeedDefinition?.ID}', Poppy Seeds {before} -> {after}");
+            slot.Unequip();
+            yield return new WaitForSeconds(0.3f);
+        }
+
         /// <summary>The harvestable pods the game hung on the plant (one per active growth site).</summary>
         private static int VisiblePods(Pot pot) =>
             pot.Plant?.FinalGrowthStage?.GrowthSites?.Count(site => site != null && site.gameObject.activeSelf &&
@@ -148,8 +209,10 @@ namespace DrugsPlus.Dev
         /// <summary>Stage 2: the half-grown poppy must have been restored from the save.</summary>
         public static void CheckReloaded(HarnessContext ctx)
         {
-            var pot = Object.FindObjectsOfType<Pot>().FirstOrDefault(p => p != null && PoppyPlant.IsPoppy(p.Plant));
-            ctx.Check("reload.poppy", pot != null, pot != null ? $"progress {pot.GetGrowthProgressNormalized():0.00}" : "no pot with a poppy");
+            // The half-grown one is furthest along (stage 1 also sows a poppy by hand).
+            var poppies = Object.FindObjectsOfType<Pot>().Where(p => p != null && PoppyPlant.IsPoppy(p.Plant)).ToArray();
+            var pot = poppies.OrderByDescending(p => p.GetGrowthProgressNormalized()).FirstOrDefault();
+            ctx.Check("reload.poppy", pot != null, pot != null ? $"{poppies.Length} poppy pots, furthest at {pot.GetGrowthProgressNormalized():0.00}" : "no pot with a poppy");
             if (pot != null)
                 // It keeps growing in game time until stage 1 saves (later than it was planted), so allow some growth.
                 ctx.Check("reload.progress", pot.GetGrowthProgressNormalized() >= SavedProgress - 0.01f && pot.GetGrowthProgressNormalized() < SavedProgress + 0.25f,
