@@ -167,12 +167,10 @@ namespace DrugsPlus.Stations
                     Pick(RefineryVisuals.GumPrefix, t => MelonCoroutines.Start(GumIntoPot()));
                     break;
                 case Step.Acid:
-                    _ui.SetInstructions("Click the acid to pour it in");
-                    Pick(RefineryVisuals.AcidName, t => MelonCoroutines.Start(Pour(t, RefineryVisuals.Anchor(_runtime, "Anchor_PotCenter").position + Vector3.up * 0.2f, Step.Fuel)));
+                    PourStep(RefineryVisuals.AcidName, true, Step.Fuel, "Hold the acid to pour it into the pot");
                     break;
                 case Step.Fuel:
-                    _ui.SetInstructions("Click the gasoline to fill the burner");
-                    Pick(RefineryVisuals.FuelName, t => MelonCoroutines.Start(Pour(t, RefineryVisuals.Anchor(_runtime, "Anchor_FuelCap").position + Vector3.up * 0.12f, Step.Heat)));
+                    PourStep(RefineryVisuals.FuelName, false, Step.Heat, "Hold the gasoline to fill the burner tank");
                     break;
                 case Step.Heat:
                     Heat();
@@ -194,6 +192,13 @@ namespace DrugsPlus.Stations
 
         private void Cancel()
         {
+            if (_pour != null)
+            {
+                SetStream(_pour, false);
+                _pour = null;
+                _busy = false;
+            }
+            _debugHold = false;
             foreach (var slot in _slots.Slots)
                 slot.SetIsRemovalLocked(false);
             _step = Step.Idle;
@@ -245,8 +250,8 @@ namespace DrugsPlus.Stations
             switch (_step)
             {
                 case Step.Gum: MelonCoroutines.Start(GumIntoPot()); return true;
-                case Step.Acid: MelonCoroutines.Start(Pour(RefineryVisuals.Prop(_runtime, RefineryVisuals.AcidName), RefineryVisuals.Anchor(_runtime, "Anchor_PotCenter").position + Vector3.up * 0.2f, Step.Fuel)); return true;
-                case Step.Fuel: MelonCoroutines.Start(Pour(RefineryVisuals.Prop(_runtime, RefineryVisuals.FuelName), RefineryVisuals.Anchor(_runtime, "Anchor_FuelCap").position + Vector3.up * 0.12f, Step.Heat)); return true;
+                case Step.Acid:
+                case Step.Fuel: _debugHold = true; return true; // held until the pour is done
                 case Step.Heat: _debugPerfectHeat = true; return true;
                 default: Begin(); return _step == Step.Gum;
             }
@@ -270,30 +275,183 @@ namespace DrugsPlus.Stations
             _step = Step.Acid;
         }
 
-        /// <summary>Lifts a bottle/can over <paramref name="spout"/>, tips it to pour, and puts it back.</summary>
-        private IEnumerator Pour(Transform prop, Vector3 spout, Step next)
+        // ------------------------------------------------------------------------------------------ pouring
+
+        /// <summary>
+        /// A pour in progress, done like the game's own stations: the game's acid bottle or gas can (its station item:
+        /// model, pour stream, pour sound, and the bottle's liquid level) is lifted beside the target and tips over while
+        /// the mouse button is held; past <see cref="PourAngle"/> it streams into the pot (whose liquid rises) or the
+        /// burner tank. Let go and it tips back. Once empty it goes back to its spot.
+        /// </summary>
+        private sealed class Pouring
         {
+            public Transform Prop, Fill;
+            public Step Next;
+            public bool IntoPot, Done, Leaving, SoundOn;
+            public Vector3 Home, Axis, SpoutOffset, ReadySpout, PourSpout, LeaveFrom;
+            public Quaternion HomeRot, LeaveRot;
+            public float Arrive, Leave, Tilt, MaxTilt, Poured, Needed;
+            public ParticleSystem Stream;
+            public Il2CppScheduleOne.Audio.AudioSourceController Sound;
+            public Il2CppScheduleOne.StationFramework.LiquidContainer Bottle;
+        }
+
+        private const float PourAngle = 85f;
+        private Pouring _pour;
+        private bool _debugHold;
+
+        /// <summary>Self-tests: how far the current pour is (0-1), or -1 if none.</summary>
+        public float DebugPourProgress => _pour == null ? -1f : Mathf.Clamp01(_pour.Poured / _pour.Needed);
+
+        /// <summary>Self-tests: whether the current pour's stream is running.</summary>
+        public bool DebugStreaming => _pour?.Stream != null && _pour.Stream.isEmitting;
+
+        private void PourStep(string propName, bool intoPot, Step next, string instructions)
+        {
+            if (_pour == null)
+            {
+                _ui.SetInstructions(instructions);
+                if (_debugHold)
+                    StartPour(RefineryVisuals.Prop(_runtime, propName), intoPot, next);
+                else
+                    Pick(propName, t => StartPour(t, intoPot, next));
+                return;
+            }
+            UpdatePour();
+        }
+
+        private void StartPour(Transform prop, bool intoPot, Step next)
+        {
+            var target = RefineryVisuals.Anchor(_runtime, intoPot ? "Anchor_PotCenter" : "Anchor_FuelCap");
+            if (prop == null || target == null)
+            {
+                FinishPour(next);
+                return;
+            }
+            var model = prop.Find("Model");
+            var pourPoint = model != null ? StationModels.Find(model, "PourPoint") : null;
+            var home = prop.position;
+            var toward = Vector3.ProjectOnPlane(target.position - home, Vector3.up);
+            toward = toward.sqrMagnitude > 1e-6f ? toward.normalized : Vector3.ProjectOnPlane(prop.forward, Vector3.up).normalized;
+            var module = model != null ? model.GetComponentInChildren<Il2CppScheduleOne.StationFramework.PourableModule>(true) : null;
+            var p = new Pouring
+            {
+                Prop = prop,
+                Next = next,
+                IntoPot = intoPot,
+                Home = home,
+                HomeRot = prop.rotation,
+                Axis = Vector3.Cross(Vector3.up, toward),
+                SpoutOffset = (pourPoint != null ? pourPoint.position : prop.position + Vector3.up * 0.2f) - home,
+                // Pot: rim 0.18 above the floor, radius 0.15. Tank cap: on top of the tank.
+                ReadySpout = target.position + Vector3.up * (intoPot ? 0.33f : 0.2f) - toward * (intoPot ? 0.24f : 0.16f),
+                PourSpout = target.position + Vector3.up * (intoPot ? 0.26f : 0.09f) - toward * (intoPot ? 0.04f : 0.01f),
+                MaxTilt = intoPot ? 120f : 112f,
+                Needed = intoPot ? 1.8f : 1.5f,
+                Stream = model != null ? RefineryVisuals.Stream(model) : null,
+                Sound = model != null ? model.GetComponentInChildren<Il2CppScheduleOne.Audio.AudioSourceController>(true) : null,
+                Bottle = model != null ? model.GetComponentInChildren<Il2CppScheduleOne.StationFramework.LiquidContainer>(true) : null,
+            };
+            if (intoPot)
+                p.Fill = RefineryVisuals.PotLiquid(_runtime, module != null ? module.LiquidColor : new Color(0.73f, 0.66f, 0.26f));
+            _hovered = null;
+            _pour = p;
             _busy = true;
-            if (prop != null)
+        }
+
+        private void UpdatePour()
+        {
+            var p = _pour;
+            var dt = Time.deltaTime;
+            var mouse = Mouse.current;
+            var held = _debugHold || (mouse != null && mouse.leftButton.isPressed);
+
+            if (p.Arrive < 1f)
             {
-                var home = prop.position;
-                var homeRot = prop.rotation;
-                var toward = Vector3.ProjectOnPlane(spout - home, Vector3.up).normalized;
-                var axis = Vector3.Cross(Vector3.up, toward);
-                yield return FlyTo(prop, spout + Vector3.up * 0.05f - toward * 0.08f, homeRot, 0.35f);
-                StationSounds.Play(StationSound.Button, spout);
-                yield return Rotate(prop, Quaternion.AngleAxis(105f, axis) * homeRot, 0.3f);
-                yield return new WaitForSeconds(0.6f);
-                yield return Rotate(prop, homeRot, 0.25f);
-                yield return FlyTo(prop, home, homeRot, 0.3f);
+                // Lift it from its spot to beside the target, still upright.
+                p.Arrive = Mathf.Min(1f, p.Arrive + dt / 0.35f);
+                var s = Mathf.SmoothStep(0f, 1f, p.Arrive);
+                p.Prop.position = Vector3.Lerp(p.Home, p.ReadySpout - p.SpoutOffset, s) + Vector3.up * (0.08f * Mathf.Sin(s * Mathf.PI));
+                p.Prop.rotation = p.HomeRot;
             }
-            if (next == Step.Heat)
+            else if (!p.Leaving)
             {
-                var lid = RefineryVisuals.Anchor(_runtime, "Pot_Lid");
-                yield return Turn(lid, Quaternion.identity, 0.25f);
+                // Tip while held (the spout swings over the target), back upright when let go or empty.
+                var tipping = held && !p.Done;
+                p.Tilt = Mathf.MoveTowards(p.Tilt, tipping ? p.MaxTilt : 0f, (tipping ? 150f : 220f) * dt);
+                var k = Mathf.SmoothStep(0f, 1f, p.Tilt / p.MaxTilt);
+                var rotation = Quaternion.AngleAxis(p.Tilt, p.Axis) * p.HomeRot;
+                p.Prop.rotation = rotation;
+                p.Prop.position = Vector3.Lerp(p.ReadySpout, p.PourSpout, k) - rotation * Quaternion.Inverse(p.HomeRot) * p.SpoutOffset;
+
+                var pouring = !p.Done && p.Tilt >= PourAngle;
+                SetStream(p, pouring);
+                if (pouring)
+                    p.Poured += dt;
+                var f = Mathf.Clamp01(p.Poured / p.Needed);
+                try
+                {
+                    p.Bottle?.SetLiquidLevel(1f - f, false);
+                }
+                catch
+                {
+                    p.Bottle = null;
+                }
+                if (p.Fill != null)
+                    RefineryVisuals.SetPotLiquid(_runtime, p.Fill, f);
+                if (f >= 1f)
+                    p.Done = true;
+                if (p.Done && p.Tilt <= 0f)
+                {
+                    p.Leaving = true;
+                    p.LeaveFrom = p.Prop.position;
+                    p.LeaveRot = p.Prop.rotation;
+                }
+                _ui.SetInstructions(p.Done ? "Done" : pouring ? $"Pouring... {f:P0}" : f > 0f ? $"Keep holding to pour ({f:P0})" : "Hold the mouse button to tip it");
             }
+            else
+            {
+                // Empty: back to its spot.
+                p.Leave = Mathf.Min(1f, p.Leave + dt / 0.35f);
+                var s = Mathf.SmoothStep(0f, 1f, p.Leave);
+                p.Prop.position = Vector3.Lerp(p.LeaveFrom, p.Home, s) + Vector3.up * (0.06f * Mathf.Sin(s * Mathf.PI));
+                p.Prop.rotation = Quaternion.Slerp(p.LeaveRot, p.HomeRot, s);
+                if (p.Leave >= 1f)
+                    FinishPour(p.Next);
+            }
+            CursorManager.Instance?.SetCursorAppearance(held ? CursorManager.ECursorType.Grab : CursorManager.ECursorType.OpenHand);
+        }
+
+        private void FinishPour(Step next)
+        {
+            if (_pour != null)
+                SetStream(_pour, false);
+            _pour = null;
             _busy = false;
+            _debugHold = false;
+            CursorManager.Instance?.SetCursorAppearance(CursorManager.ECursorType.Default);
+            if (next == Step.Heat)
+                MelonCoroutines.Start(Turn(RefineryVisuals.Anchor(_runtime, "Pot_Lid"), Quaternion.identity, 0.25f));
             _step = next;
+        }
+
+        private static void SetStream(Pouring p, bool on)
+        {
+            if (p.Stream != null)
+            {
+                if (on && !p.Stream.isEmitting)
+                    p.Stream.Play(true);
+                else if (!on && p.Stream.isEmitting)
+                    p.Stream.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            }
+            if (p.Sound != null && on != p.SoundOn)
+            {
+                if (on)
+                    p.Sound.Play();
+                else
+                    p.Sound.Stop();
+                p.SoundOn = on;
+            }
         }
 
         /// <summary>Hold the knob: the temperature climbs while held and falls when let go. Score = share of the
@@ -471,7 +629,7 @@ namespace DrugsPlus.Stations
             if (acidSpot != null && !s.Slot(RefineryLogic.Acid).IsEmpty)
             {
                 var acid = Holder(contents, AcidName, acidSpot.localPosition, 20f);
-                GameParts.ItemModel(Ids.Game.Acid, acid, "Model");
+                StationProp(Ids.Game.Acid, acid);
                 if (interactive)
                     Click(acid, AcidName, new Vector3(0.12f, 0.28f, 0.12f), new Vector3(0f, 0.12f, 0f));
             }
@@ -480,7 +638,7 @@ namespace DrugsPlus.Stations
             if (fuelSpot != null && !s.Slot(RefineryLogic.Fuel).IsEmpty)
             {
                 var fuel = Holder(contents, FuelName, fuelSpot.localPosition, -30f);
-                GameParts.ItemModel(Ids.Game.Gasoline, fuel, "Model");
+                StationProp(Ids.Game.Gasoline, fuel);
                 if (interactive)
                     Click(fuel, FuelName, new Vector3(0.22f, 0.32f, 0.16f), new Vector3(0f, 0.14f, 0f));
             }
@@ -584,6 +742,127 @@ namespace DrugsPlus.Stations
                     return font;
             }
             return null;
+        }
+
+        /// <summary>
+        /// The game's own station item for <paramref name="itemId"/> (the acid bottle or gas can the chemistry station
+        /// and cauldron use: model, pour stream, pour sound, the bottle's liquid) as a bench prop named "Model". Its
+        /// dragging, physics, colliders and own pouring logic are off (the Refinery tips it); the stream and sound
+        /// start stopped. Falls back to a plain copy of the item's model.
+        /// </summary>
+        private static void StationProp(string itemId, Transform holder)
+        {
+            var prefab = Registry.GetItem(itemId)?.TryCast<StorableItemDefinition>()?.StationItem;
+            if (prefab == null)
+            {
+                GameParts.ItemModel(itemId, holder, "Model");
+                return;
+            }
+            // Built under an inactive parent so nothing auto-plays before it is set up.
+            var staging = new GameObject("DP_Staging");
+            staging.SetActive(false);
+            staging.transform.SetParent(holder, false);
+            var copy = Object.Instantiate(prefab.gameObject, staging.transform, false);
+            copy.name = "Model";
+            foreach (var module in copy.GetComponentsInChildren<Il2CppScheduleOne.StationFramework.PourableModule>(true))
+                module.enabled = false;
+            foreach (var d in copy.GetComponentsInChildren<Il2CppScheduleOne.PlayerTasks.Draggable>(true))
+                d.enabled = false;
+            foreach (var c in copy.GetComponentsInChildren<Il2CppScheduleOne.PlayerTasks.DraggableConstraint>(true))
+                c.enabled = false;
+            foreach (var rb in copy.GetComponentsInChildren<Rigidbody>(true))
+            {
+                rb.isKinematic = true;
+                rb.detectCollisions = false;
+            }
+            foreach (var c in copy.GetComponentsInChildren<Collider>(true))
+                c.enabled = false;
+            foreach (var a in copy.GetComponentsInChildren<AudioSource>(true))
+                a.playOnAwake = false;
+            var pourable = copy.GetComponentInChildren<Il2CppScheduleOne.StationFramework.PourableModule>(true);
+            foreach (var ps in copy.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                // (The game's Unity build strips playOnAwake and the emission shortcuts: only the modules' rateOverTime
+                // and startColor are there. Anything auto-playing is stopped right after the copy goes live.)
+                var emission = ps.emission;
+                var rate = emission.rateOverTime;
+                if (rate.m_ConstantMax < 1f && rate.m_Mode == ParticleSystemCurveMode.Constant)
+                    emission.rateOverTime = new ParticleSystem.MinMaxCurve(60f);
+                if (pourable != null)
+                {
+                    var main = ps.main;
+                    main.startColor = new ParticleSystem.MinMaxGradient(pourable.PourParticlesColor);
+                }
+            }
+            copy.transform.SetParent(holder, false);
+            Object.Destroy(staging);
+            foreach (var ps in copy.GetComponentsInChildren<ParticleSystem>(true))
+                ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            // A full bottle (the liquid's own setup runs on its first frame).
+            var liquid = copy.GetComponentInChildren<Il2CppScheduleOne.StationFramework.LiquidContainer>(true);
+            if (liquid != null)
+                MelonCoroutines.Start(FillNextFrame(liquid));
+        }
+
+        private static IEnumerator FillNextFrame(Il2CppScheduleOne.StationFramework.LiquidContainer liquid)
+        {
+            yield return null;
+            yield return null;
+            try
+            {
+                if (liquid != null)
+                    liquid.SetLiquidLevel(1f, false);
+            }
+            catch
+            {
+                // the bottle shows the level it was made with
+            }
+        }
+
+        /// <summary>The pour stream of a station prop (its PourableModule's particles).</summary>
+        public static ParticleSystem Stream(Transform model)
+        {
+            var pourable = model.GetComponentInChildren<Il2CppScheduleOne.StationFramework.PourableModule>(true);
+            var particles = pourable?.PourParticles;
+            if (particles != null && particles.Length > 0 && particles[0] != null)
+                return particles[0];
+            return model.GetComponentInChildren<ParticleSystem>(true);
+        }
+
+        /// <summary>The liquid surface in the pot (hidden until something is poured in).</summary>
+        public static Transform PotLiquid(StationManager.Runtime runtime, Color colour)
+        {
+            var space = Space(runtime);
+            var contents = space.Find(ContentsName) ?? space;
+            var existing = contents.Find("DP_PotLiquid");
+            if (existing != null)
+                return existing;
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            go.name = "DP_PotLiquid";
+            Object.Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(contents, false);
+            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader != null)
+            {
+                var material = new Material(shader);
+                material.SetColor("_BaseColor", colour);
+                material.SetFloat("_Smoothness", 0.85f);
+                go.GetComponent<MeshRenderer>().sharedMaterial = material;
+            }
+            go.SetActive(false);
+            return go.transform;
+        }
+
+        /// <summary>Raises the pot's liquid to <paramref name="fraction"/> of a pour (a few centimetres deep when done).</summary>
+        public static void SetPotLiquid(StationManager.Runtime runtime, Transform liquid, float fraction)
+        {
+            var pot = Anchor(runtime, "Anchor_PotCenter");
+            if (liquid == null || pot == null)
+                return;
+            liquid.gameObject.SetActive(fraction > 0.01f);
+            var depth = Mathf.Lerp(0.004f, 0.07f, fraction);
+            liquid.localPosition = pot.localPosition + Vector3.up * (-0.01f + depth / 2f); // the pot's floor is 1 cm below the anchor
+            liquid.localScale = new Vector3(0.255f, depth / 2f, 0.255f);                  // the unit cylinder is 2 m tall
         }
 
         private static Transform Holder(Transform parent, string name, Vector3 localPosition, float yaw)

@@ -82,6 +82,9 @@ namespace DrugsPlus.Growing
         // the game's; the probe ("-Suite probe-seed") measures this. Used when the mesh can't be read at runtime.
         private const float LettersYaw = 350f;
 
+        /// <summary>How much narrower than true proportions the game's seed icons draw their vial.</summary>
+        internal const float IconWidthScale = 0.85f;
+
         /// <summary>Yaw that shows the lettering: measured from the label mesh's UVs if readable, else LettersYaw.</summary>
         internal static float IconYaw(Transform storedRoot) => LabelYawFromMesh(Visuals(storedRoot)) ?? LettersYaw;
 
@@ -130,7 +133,9 @@ namespace DrugsPlus.Growing
                 var direction = Quaternion.Euler(-elevation, yaw, 0f) * Vector3.forward;
                 var distance = bounds.extents.magnitude / Mathf.Sin(fov * 0.5f * Mathf.Deg2Rad);
                 var shot = IsolatedRender.Shot(new[] { copy.transform }, bounds.center + direction * distance, bounds.center, renderSize, fov, key, fill, ambient, reflections);
-                var icon = IsolatedRender.Fit(shot, 256, 0.88f, out visible);
+                // The game's seed icons draw the vial narrower than it really is (coca: glass 55 px wide at 225 px tall, a
+                // true-proportion render gives 65): squeeze it the same.
+                var icon = IsolatedRender.Fit(shot, 256, 0.88f, out visible, IconWidthScale);
                 Object.Destroy(shot);
                 return icon;
             }

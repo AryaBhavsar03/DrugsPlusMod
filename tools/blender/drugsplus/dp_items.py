@@ -112,13 +112,21 @@ def pod_husk():
 
 
 def base_powder():
-    """Off-white powder in a small zip bag lying flat (bag drawn semi-transparent)."""
+    """A heap of refined cream powder with a few loose clumps: faceted and flat-shaded like the game's cocaine base,
+    a soft powder mound rather than its rocks (and creamier than cocaine's white)."""
     b = MeshBuilder()
-    w, d, t = 0.075, 0.1, 0.012
-    b.box((w, d, t), xf((0, 0, t / 2)), "DP_BagPlastic", bevel=0.003)
-    b.ico((w * 0.42, d * 0.36, t * 0.42), xf((0, -0.008, 0.0015)), "DP_Powder", subdivisions=2, jitter=0.05, seed=4,
+    # a pile: a wide foot, a narrower middle and a peak, each flat underneath, so it rises like poured powder
+    b.ico((0.042, 0.039, 0.016), Matrix.Identity(4), "DP_Powder", subdivisions=2, smooth=0, jitter=0.08, seed=4,
           floor=0.0)
-    b.box((w * 0.98, 0.006, t * 0.7), xf((0, d / 2 - 0.009, t * 0.45)), "DP_ZipBlue")
+    b.ico((0.028, 0.026, 0.017), xf((0.002, -0.001, 0.008)), "DP_Powder", subdivisions=2, smooth=0, jitter=0.1, seed=9,
+          floor=-0.008)
+    b.ico((0.014, 0.013, 0.013), xf((0.004, -0.002, 0.02)), "DP_Powder", subdivisions=1, smooth=0, jitter=0.12, seed=13,
+          floor=-0.02)
+    # loose clumps around the foot
+    for k, (x, y, s) in enumerate(((0.046, 0.012, 0.0075), (-0.043, -0.017, 0.0065), (0.015, 0.042, 0.0055),
+                                   (-0.022, 0.039, 0.005), (0.031, -0.034, 0.005))):
+        b.ico((s, s * 0.9, s * 0.75), xf((x, y, 0.0), (0, 0, 37 * k)), "DP_Powder", subdivisions=1, smooth=0,
+              jitter=0.2, seed=20 + k, floor=0.0)
     return b.to_object("DP_BasePowder")
 
 
@@ -134,6 +142,17 @@ def perc_pill():
     b = MeshBuilder()
     _pill(b, Matrix.Identity(4))
     return b.to_object("DP_PercPill")
+
+
+def perc_tablet():
+    """One Percocet: a single round tablet, chunky like the game's produce (22 mm), bevelled, with a score line. The
+    product's loose, held and packaged look (a baggie holds one, a jar five) and its generated icon."""
+    b = MeshBuilder()
+    r, h = 0.011, 0.0072
+    profile = [(0.0, 0.0), (r * 0.82, 0.0), (r, h * 0.3), (r, h * 0.7), (r * 0.82, h), (0.0, h)]
+    b.lathe(profile, Matrix.Identity(4), "DP_PillWhite", segments=24, smooth=40)
+    b.box((r * 1.45, 0.0012, 0.0005), Matrix.Translation((0, 0, h + 0.0001)), "DP_PillWhiteScore")
+    return b.to_object("DP_PercTablet")
 
 
 def perc_pill_pile():
@@ -172,6 +191,7 @@ BUILDERS = {
     "DP_RawOpiumGum": raw_opium_gum,
     "DP_BasePowder": base_powder,
     "DP_PercPill": perc_pill,
+    "DP_PercTablet": perc_tablet,
     "DP_PercPillPile": perc_pill_pile,
     "DP_LancingTool": lancing_tool,
     "DP_FlatScraper": flat_scraper,

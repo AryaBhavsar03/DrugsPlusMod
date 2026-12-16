@@ -45,6 +45,7 @@ namespace DrugsPlus.Dev
             if (Wants("parts")) yield return Step(ctx, "parts", Parts(ctx));
             if (Wants("portrait")) yield return Step(ctx, "portrait", PortraitProbe.Run(ctx));
             if (Wants("seed")) yield return Step(ctx, "seed", SeedProbe.Run(ctx));
+            if (Wants("pour")) yield return Step(ctx, "pour", PourProbe.Run(ctx));
         }
 
         /// <summary>Runs a probe section; an exception ends only that section and is recorded.</summary>

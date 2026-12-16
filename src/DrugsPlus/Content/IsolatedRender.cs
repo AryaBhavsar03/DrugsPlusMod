@@ -207,10 +207,10 @@ namespace DrugsPlus.Content
 
         /// <summary>
         /// Crops a render to its visible pixels and centres it on a transparent square of <paramref name="size"/> px,
-        /// <paramref name="fill"/> of the height (area-averaged, so a large render comes out smooth).
+        /// <paramref name="fill"/> of the height (area-averaged, so a large render comes out smooth), its width scaled by <paramref name="widthScale"/>.
         /// <paramref name="visible"/> is the drawn area (the game's seed icons use it as the sprite rect).
         /// </summary>
-        public static Texture2D Fit(Texture2D source, int size, float fill, out Rect visible)
+        public static Texture2D Fit(Texture2D source, int size, float fill, out Rect visible, float widthScale = 1f)
         {
             Color32[] px = source.GetPixels32();
             int sw = source.width, sh = source.height;
@@ -231,8 +231,9 @@ namespace DrugsPlus.Content
             {
                 var bw = maxX - minX + 1;
                 var bh = maxY - minY + 1;
-                var scale = Mathf.Min(size * fill / bh, size * 0.96f / bw); // target px per source px
-                var ox = (size - bw * scale) / 2f;
+                var scale = Mathf.Min(size * fill / bh, size * 0.96f / (bw * widthScale)); // target px per source px (vertically)
+                var scaleX = scale * widthScale;
+                var ox = (size - bw * scaleX) / 2f;
                 var oy = (size - bh * scale) / 2f;
                 int vMinX = size, vMinY = size, vMaxX = -1, vMaxY = -1;
                 for (var ty = 0; ty < size; ty++)
@@ -247,8 +248,8 @@ namespace DrugsPlus.Content
                     var sy1 = Mathf.Min(maxY + 1, Mathf.Max(sy0 + 1, Mathf.CeilToInt(fy1)));
                     for (var tx = 0; tx < size; tx++)
                     {
-                        var fx0 = (tx - ox) / scale + minX;
-                        var fx1 = (tx + 1 - ox) / scale + minX;
+                        var fx0 = (tx - ox) / scaleX + minX;
+                        var fx1 = (tx + 1 - ox) / scaleX + minX;
                         if (fx1 <= minX || fx0 >= maxX + 1)
                             continue;
                         var sx0 = Mathf.Max(minX, Mathf.FloorToInt(fx0));

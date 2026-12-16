@@ -202,8 +202,22 @@ namespace DrugsPlus.Dev
             {
                 yield return new WaitForSeconds(0.3f);
                 controller.DebugStep();
-                yield return new WaitForSeconds(step == 3 ? 3f : 0.6f);
-                yield return ctx.Screenshot(shots[step]);
+                if (step == 1 || step == 2)
+                {
+                    // Acid and gasoline are held to pour: lifted, tipped, then a stream (and the pot fills).
+                    for (var t = 0f; t < 4f && controller.DebugPourProgress < 0.45f; t += 0.05f)
+                        yield return new WaitForSeconds(0.05f);
+                    var streaming = controller.DebugStreaming;
+                    var progress = controller.DebugPourProgress;
+                    yield return ctx.Screenshot(shots[step]);
+                    ctx.Check(step == 1 ? "refinery.pour.acid" : "refinery.pour.fuel", streaming && progress > 0.3f,
+                        $"stream {(streaming ? "running" : "off")}, poured {progress:P0}");
+                }
+                else
+                {
+                    yield return new WaitForSeconds(step == 3 ? 3f : 0.6f);
+                    yield return ctx.Screenshot(shots[step]);
+                }
                 for (var t = 0f; t < 8f && controller.Busy; t += 0.1f)
                     yield return new WaitForSeconds(0.1f);
             }

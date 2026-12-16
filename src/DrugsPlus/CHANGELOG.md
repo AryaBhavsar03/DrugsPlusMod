@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2
+
+- **Refinery pours like the game's stations:** the acid and gasoline are the game's own bottle and gas can. Hold them to pour: the bottle tips over the pot, the stream runs with the game's pour sound, the bottle empties and the pot fills. Let go to stop.
+- **Percocet is one round tablet each:** loose, in hand and in its icon. A baggie holds one tablet and a jar five.
+- **Base Powder** is now a heap of cream powder, in the game's style.
+- **Poppy Seed icon** is as slim as the game's other seed vials.
+
 ## 0.2.1
 
 - **Fixed: planting Poppy Seeds by hand** sowed a coca plant and used up no seed. The held seed vial was the coca one, and it carries its own seed.
