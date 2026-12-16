@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Target framework, game references, embedded asset bundles and auto-deploy to the
+    game's Mods folder all come from ..\Directory.Build.props and ..\Directory.Build.targets.
+  -->
+  <PropertyGroup>
+    <AssemblyName>DrugsPlus</AssemblyName>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup Label="S1API (https://github.com/ifBars/S1API) - players must install it too">
+    <Reference Include="$(ModsPath)S1API.Il2Cpp.MelonLoader.dll" Private="false" />
+  </ItemGroup>
+</Project>

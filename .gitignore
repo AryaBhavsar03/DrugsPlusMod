@@ -28,3 +28,9 @@ unity/**/*.slnx
 # Blender autosaves
 *.blend1
 *.blend2
+
+# Third-party source kept locally for reading (S1API, MIT). Not part of this repo.
+reference/
+
+# Self-test output (tools/Run-SelfTest.ps1)
+test-output/
