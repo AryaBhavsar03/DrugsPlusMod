@@ -9,6 +9,7 @@ using UnityEngine;
 
 [assembly: MelonInfo(typeof(Core), Core.ModName, Core.ModVersion, Core.ModAuthor)]
 [assembly: MelonGame("TVGS", "Schedule I")]
+[assembly: MelonAdditionalDependencies("S1API (Forked by Bars)")]
 
 namespace MapPlus
 {
@@ -48,6 +49,7 @@ namespace MapPlus
                 }
                 _inMain = true;
                 _mapPainted = false;
+                _regionArt = false;
             }
             DevHarness.OnSceneInitialized(sceneName);
         }
@@ -64,6 +66,7 @@ namespace MapPlus
 
         private bool _inMain;
         private bool _mapPainted;
+        private bool _regionArt;
         private float _nextTick;
 
         public override void OnUpdate()
@@ -74,6 +77,11 @@ namespace MapPlus
             try
             {
                 RegionRegistration.Tick();
+                if (_mapPainted && !_regionArt && Camera.main != null)
+                {
+                    _regionArt = true; // one try per load
+                    RegionArt.Render(LoggerInstance);
+                }
                 if (!_mapPainted)
                     _mapPainted = MapPainter.Paint(LoggerInstance); // once the player's phone exists
             }

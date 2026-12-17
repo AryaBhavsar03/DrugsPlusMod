@@ -24,11 +24,17 @@ namespace MapPlus.World
         };
 
         private readonly Transform _parent;
-        private readonly Dictionary<Piece, GameObject> _templates = new();
+        private readonly Dictionary<Piece, List<GameObject>> _templates = new();
+        private readonly Dictionary<Piece, int> _next = new();
 
         /// <summary>Every placed piece: kind, centre, yaw (for the map art and the navmesh).</summary>
         public readonly List<(Piece Kind, Vector3 Center, float Yaw)> Placed = new();
 
+        /// <summary>
+        /// Every active piece of each kind is a template, and each copy is made from a different one: copies of the
+        /// same static-batched piece share one slice of the combined mesh, and the renderer draws such a slice only
+        /// once (all but a few straights vanished). The copy maths takes out each original's own turn and slope.
+        /// </summary>
         public RoadBuilder(Transform parent, MelonLogger.Instance log)
         {
             _parent = parent;
@@ -36,23 +42,32 @@ namespace MapPlus.World
             foreach (var (piece, path) in TemplatePaths)
             {
                 var name = path.Substring(path.LastIndexOf('/') + 1);
-                // The first child with this exact name or "name (n)" that is active (some originals are disabled)
-                var template = roads == null ? null : Enumerable.Range(0, roads.transform.childCount)
+                var pool = roads == null ? new List<Transform>() : Enumerable.Range(0, roads.transform.childCount)
                     .Select(i => roads.transform.GetChild(i))
-                    .FirstOrDefault(t => t.gameObject.activeInHierarchy && (t.name == name || t.name.StartsWith(name + " (")));
-                if (template == null)
+                    .Where(t => t.gameObject.activeInHierarchy && (t.name == name || t.name.StartsWith(name + " (")))
+                    .ToList();
+                // Only plain pieces: some originals carry extras (single sidewalk slabs, barriers) that would come along
+                var plain = pool.Count == 0 ? 0 : pool.GroupBy(t => t.childCount).OrderByDescending(g => g.Count()).First().Key;
+                var templates = pool.Where(t => t.childCount == plain).Select(t => t.gameObject)
+                    .ToList();
+                if (pool.Count == 0)
                     log.Warning($"Road template '{name}' not found.");
-                else
-                    _templates[piece] = template.gameObject;
+                _templates[piece] = templates;
+                _next[piece] = 0;
             }
         }
 
         public GameObject Place(Piece piece, Vector3 center, float yaw)
         {
-            if (!_templates.TryGetValue(piece, out var template))
+            if (!_templates.TryGetValue(piece, out var pool) || pool.Count == 0)
                 return null;
-            var go = ObjectCloner.Clone(template, center, Quaternion.Euler(0f, yaw, 0f), _parent, $"{piece} {center.x:0},{center.z:0}");
-            ObjectCloner.FlattenLods(go);
+            // (skipping any original switched off since, such as the straight Sunset Drive's T replaces)
+            GameObject template = null;
+            for (var tries = 0; tries < pool.Count && (template == null || !template.activeInHierarchy); tries++)
+                template = pool[_next[piece]++ % pool.Count];
+            if (template == null || !template.activeInHierarchy)
+                return null;
+            var go = ObjectCloner.Clone(template, center, Quaternion.Euler(0f, yaw, 0f), _parent, $"{piece} {center.x:0},{center.z:0}", ObjectCloner.FlattenLods);
             Placed.Add((piece, center, yaw));
             return go;
         }

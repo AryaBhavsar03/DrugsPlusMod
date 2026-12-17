@@ -22,7 +22,8 @@ namespace MapPlus.World
     {
         private static Transform _staging;
 
-        public static GameObject Clone(GameObject original, Vector3 position, Quaternion rotation, Transform parent, string name = null)
+        /// <param name="beforeWake">Runs on the copy while it is still inactive (to strip parts before they wake up).</param>
+        public static GameObject Clone(GameObject original, Vector3 position, Quaternion rotation, Transform parent, string name = null, Action<GameObject> beforeWake = null)
         {
             var staging = Staging();
             var clone = Object.Instantiate(original, original.transform.position, original.transform.rotation, staging);
@@ -55,6 +56,7 @@ namespace MapPlus.World
                 renderer.staticBatchRootTransform = root;
             }
 
+            beforeWake?.Invoke(clone);
             clone.transform.SetParent(parent, true);
             return clone;
         }
@@ -71,19 +73,22 @@ namespace MapPlus.World
         }
 
         /// <summary>
-        /// Turns a copy's LOD groups off and keeps only the full-detail meshes. Copies of static-batched LOD groups
-        /// cull themselves at a distance (the road straights vanished beyond ~30 m), so flat pieces such as roads
-        /// are better without them.
+        /// Prepares a flat piece (a road) while it is still inactive: LOD groups removed with only the full-detail
+        /// meshes kept, the crack randomizer removed (only the straights have one, and only the straights vanished
+        /// beyond ~30 m), and no dynamic occlusion culling (copies are not in the baked occlusion data).
         /// </summary>
         public static void FlattenLods(GameObject go)
         {
-            foreach (var lod in go.GetComponentsInChildren<LODGroup>(true))
-                lod.enabled = false;
+            foreach (var lod in go.GetComponentsInChildren<LODGroup>(true).ToArray())
+                Object.DestroyImmediate(lod);
+            foreach (var c in go.GetComponentsInChildren<Component>(true).Where(c => c != null && c.GetIl2CppType().Name == "RoadCracksRandomizer").ToArray())
+                Object.DestroyImmediate(c);
             foreach (var renderer in go.GetComponentsInChildren<Renderer>(true))
             {
                 var n = renderer.name;
                 if (n.EndsWith("_lowres", StringComparison.OrdinalIgnoreCase) || n.Contains("_LOD1") || n.Contains("_LOD2") || n.Contains("_LOD3"))
                     renderer.enabled = false;
+                renderer.allowOcclusionWhenDynamic = false;
             }
         }
 

@@ -70,6 +70,7 @@ namespace MapPlus.Region
                 RegionBounds = MakeBounds(),
             };
             data.RegionSprite = map.GetRegionData(EMapRegion.Uptown)?.RegionSprite; // replaced by RegionArt once rendered
+            DealSpots.AssignTo(data);
 
             // Neighbours, both ways
             data.AdjacentRegions = new Il2CppReferenceArray<MapRegionData.RegionContainer>(
@@ -110,10 +111,34 @@ namespace MapPlus.Region
             if (Data == null)
                 return;
             EnsureInfluence();
+            EnsureStartingNpc();
             if (!Data.IsUnlocked && LevelManager.InstanceExists && LevelManager.Instance.GetFullRank() >= RankRequirement)
                 Data.SetUnlocked();
         }
 
+
+        /// <summary>The region's first customer (the game gives each region one), once the residents exist.</summary>
+        private static void EnsureStartingNpc()
+        {
+            if (Data.StartingNPCs != null && Data.StartingNPCs.Length > 0)
+                return;
+            foreach (var npc in NPCManager.NPCRegistry)
+            {
+                string id = null;
+                try
+                {
+                    id = npc?.ID;
+                }
+                catch
+                {
+                    // prefab templates throw
+                }
+                if (id != MapPlus.Npcs.Residents.StartingCustomer)
+                    continue;
+                Data.StartingNPCs = new Il2CppReferenceArray<NPC>(new[] { npc });
+                return;
+            }
+        }
         private static void EnsureInfluence()
         {
             var influence = Object.FindObjectOfType<CartelInfluence>();

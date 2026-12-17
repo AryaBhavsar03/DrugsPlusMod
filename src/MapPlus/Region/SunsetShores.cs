@@ -78,6 +78,11 @@ namespace MapPlus.Region
             OpenWharf(log);
             BuildHouses(log);
             BuildGasMart(log);
+            GasMartShop.Build(log);
+            DealSpots.Build(Root.transform, log);
+            Props.Build(Root.transform);
+            Physics.SyncTransforms();
+            RegionNavMesh.Build(log);
 
             log.Msg($"Sunset Shores built in {(Time.realtimeSinceStartup - started) * 1000f:0} ms: {Houses.Count} houses, {Roads.Placed.Count} road pieces.");
             return ok;
@@ -85,6 +90,8 @@ namespace MapPlus.Region
 
         public static void Reset()
         {
+            RegionNavMesh.Clear();
+            GasMartShop.Reset();
             Root = null;
             Roads = null;
             Houses.Clear();
@@ -213,12 +220,28 @@ namespace MapPlus.Region
                 log.Warning("Westville Gas-Mart not found; Sunset Shores gets no gas station.");
                 return;
             }
-            var copy = ObjectCloner.Clone(original, GasMartPosition, Quaternion.Euler(0f, GasMartYaw, 0f), Root.transform, "Gas-Mart (Sunset Shores)");
-            // The copy must not be a second "Slums Gas Station" building for NPCs
-            foreach (var b in copy.GetComponentsInChildren<NPCEnterableBuilding>(true))
-                Object.Destroy(b);
-            foreach (var graffiti in copy.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("Graffiti") || t.name == "Grime").ToArray())
-                graffiti.gameObject.SetActive(false);
+            ObjectCloner.Clone(original, GasMartPosition, Quaternion.Euler(0f, GasMartYaw, 0f), Root.transform, "Gas-Mart (Sunset Shores)", StripGasMart);
+        }
+
+        /// <summary>
+        /// Before the copy wakes: it must not be a second "Slums Gas Station" for NPCs, and loose props and storage
+        /// (draggable bottles, drums, pallets, crates) carry baked GUIDs that would clash with the originals.
+        /// Graffiti and grime belong to Westville, not the beach.
+        /// </summary>
+        private static void StripGasMart(GameObject copy)
+        {
+            foreach (var b in copy.GetComponentsInChildren<NPCEnterableBuilding>(true).ToArray())
+                Object.DestroyImmediate(b);
+            var gameplay = new[] { "SceneDraggable", "StorageEntity", "StorageEntityInteractable", "StorageEntityVisualizer", "PhysicsDamageable" };
+            foreach (var t in copy.GetComponentsInChildren<Transform>(true).ToArray())
+            {
+                if (t == null || t == copy.transform)
+                    continue;
+                if (t.GetComponents<Component>().Any(c => c != null && gameplay.Contains(c.GetIl2CppType().Name)))
+                    Object.DestroyImmediate(t.gameObject);
+            }
+            foreach (var t in copy.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("Graffiti") || t.name == "Grime").ToArray())
+                t.gameObject.SetActive(false);
         }
 
         /// <summary>A GUID derived from a name, so a building keeps its identity across loads.</summary>
