@@ -334,7 +334,9 @@ namespace MapPlus.Dev
             go.transform.LookAt(to, Mathf.Abs(dir.y) > 0.95f ? Vector3.forward : Vector3.up);
             var fog = RenderSettings.fog;
             RenderSettings.fog = false;
+            MapPlus.World.CopyDrawer.View = go.transform;
             yield return ctx.Screenshot(name);
+            MapPlus.World.CopyDrawer.View = null;
             RenderSettings.fog = fog;
             Object.Destroy(go);
         }

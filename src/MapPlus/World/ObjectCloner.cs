@@ -13,7 +13,8 @@ namespace MapPlus.World
     /// Most of the world is static-batched: those renderers draw part of a "Combined Mesh" whose vertices are already
     /// in world space, so a plain copy would keep drawing at the original spot. Every copy therefore gets a batch root
     /// (<see cref="Renderer.staticBatchRootTransform"/>) that carries the original geometry to the copy's pose:
-    /// root = copyPose x originalPose^-1.
+    /// root = copyPose x originalPose^-1. Once the region is built, <see cref="CopyDrawer"/> takes the copies' parts out
+    /// of static batching and draws them itself with those matrices.
     ///
     /// Copies are made inactive and stripped of networked parts (FishNet NetworkObjects and NetworkBehaviours) before
     /// they wake up, so nothing is registered with the network twice.
@@ -150,6 +151,18 @@ namespace MapPlus.World
                     renderer.enabled = false;
                 renderer.allowOcclusionWhenDynamic = false;
             }
+        }
+
+        /// <summary>The next original of <paramref name="pool"/> from <paramref name="index"/> on that is still switched on (null when none is left).</summary>
+        public static GameObject NextFree(IList<GameObject> pool, ref int index)
+        {
+            while (index < pool.Count)
+            {
+                var candidate = pool[index++];
+                if (candidate != null && candidate.activeInHierarchy)
+                    return candidate;
+            }
+            return null;
         }
 
         private static Transform MakeRoot(Transform owner, Matrix4x4 pose, string name)

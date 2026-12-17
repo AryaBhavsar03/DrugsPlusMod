@@ -78,6 +78,50 @@ namespace MapPlus.Dev
                 var piece = roadRoot.GetChild(i);
                 var renderers = piece.GetComponentsInChildren<Renderer>(true);
                 sb.AppendLine($"road '{piece.name}' at {piece.position} yaw {piece.eulerAngles.y:0}: {renderers.Length} renderers, {renderers.Count(r => r.enabled && r.gameObject.activeInHierarchy)} on");
+                // every straight has both its sidewalks (one of them gives way to the dock driveway) and nothing extra
+                if (piece.name.StartsWith("Straight"))
+                {
+                    var sidewalks = renderers.Count(r => (r.enabled || CopyDrawer.Draws(r.gameObject)) && r.gameObject.activeInHierarchy && r.name.StartsWith("SideWalk", System.StringComparison.OrdinalIgnoreCase));
+                    var dock = Mathf.Abs(piece.position.z - Town.SouthZ) < 0.5f && piece.position.x > Town.DockApron.xMin && piece.position.x < Town.DockApron.xMax;
+                    var extras = renderers.Count(r => r.gameObject.activeInHierarchy && (r.name.Contains("Sidewalk single") || r.name.Contains("sidewalk ramp") || r.name.Contains("ParkingLine")));
+                    ctx.Check($"roads.whole.{piece.name}", sidewalks == (dock ? 1 : 2) && extras == 0, $"{sidewalks} sidewalks, {extras} extras");
+                }
+            }
+
+            // The ground meets every sidewalk: level verges, nothing hanging over the beach (sampled half a metre out)
+            var terrainMask = 1 << LayerMask.NameToLayer("Terrain");
+            var worstVerge = 0f;
+            var worstAt = Vector3.zero;
+            foreach (var (a, b) in Town.RoadLines)
+            {
+                var along = (b - a).normalized;
+                var across = new Vector2(along.y, -along.x);
+                for (var s = 0f; s <= (b - a).magnitude; s += 2f)
+                {
+                    foreach (var sign in new[] { -1f, 1f })
+                    {
+                        var p = a + along * s + across * sign * (Town.RoadHalf + 0.5f);
+                        // (a point on another road, or under the wharf's remaining floor, is skipped)
+                        if (Town.RoadEdgeDistance(p.x, p.y) < 0.3f || p.y < 102.5f)
+                            continue;
+                        if (!Physics.Raycast(new Vector3(p.x, 30f, p.y), Vector3.down, out var th, 60f, terrainMask, QueryTriggerInteraction.Ignore))
+                            continue;
+                        var off = Mathf.Abs(th.point.y - Layout.GroundY);
+                        if (off > worstVerge)
+                        {
+                            worstVerge = off;
+                            worstAt = th.point;
+                        }
+                    }
+                }
+            }
+            ctx.Check("roads.verges_level", worstVerge < 0.12f, $"worst {worstVerge:0.00} m off at {worstAt}");
+
+            // Sunset Drive crosses the wharf on its own surface (the deck's floor is cut away round it)
+            foreach (var z in new[] { 97f, 99.5f, 101.5f })
+            {
+                var onRoad = Physics.Raycast(new Vector3(Town.WestX + 1.5f, 5f, z), Vector3.down, out var wh, 10f, ~0, QueryTriggerInteraction.Ignore) && wh.collider.transform.IsChildOf(roadRoot);
+                ctx.Check($"roads.wharf_crossing.z{z:0.0}", onRoad, wh.collider != null ? $"{wh.collider.name} at {wh.point.y:0.00}" : "miss");
             }
 
             // Houses: the game's own, each a building with its door, none on top of another or on a road
@@ -93,6 +137,9 @@ namespace MapPlus.Dev
             }
 
             // The Shore Stop, its ATM, the Estate, the beach
+            // Copies of the game's objects are drawn by MapPlus, none of them through static batching any more
+            var stillBatched = SunsetShores.Root.GetComponentsInChildren<MeshRenderer>(false).Count(r => r.enabled && r.isPartOfStaticBatch);
+            ctx.Check("copies.drawn_by_mapplus", CopyDrawer.Count > 300 && stillBatched == 0, $"{CopyDrawer.Count} parts ({CopyDrawer.SubMeshCount} sub-meshes), {stillBatched} still static-batched");
             ctx.Check("shorestop.built", ShoreStop.Root != null && ShoreStop.Root.transform.childCount >= 8, $"{ShoreStop.Root?.transform.childCount} parts");
             ctx.Check("shorestop.atm", ShoreStop.Atm != null, ShoreStop.Atm != null ? ShoreStop.Atm.transform.position.ToString() : "missing");
             for (var i = 0; ShoreStop.Root != null && i < ShoreStop.Root.transform.childCount; i++)
@@ -191,8 +238,11 @@ namespace MapPlus.Dev
                 (new Vector3(northBeach.x - 14f, northBeach.y + 2f, northBeach.z - 2f), new Vector3(northBeach.x + 10f, northBeach.y, northBeach.z + 2f), "beach_north"),
                 (new Vector3(Town.WestX, 2.5f, 96f), new Vector3(Town.WestX, 0.5f, 140f), "sunset_drive"),
             };
+            CopyDrawer.TakeTiming();
             foreach (var shot in shots)
                 yield return BayProbe.Shot(ctx, shot.From, shot.To, shot.Name);
+            var (drawMs, frames) = CopyDrawer.TakeTiming();
+            ctx.Check("copies.draw_time", frames > 0 && drawMs < 2.5, $"{drawMs:0.00} ms a frame over {frames} frames");
         }
 
         /// <summary>Whether two rotated rectangles overlap (by more than <paramref name="slack"/> metres), by their corners.</summary>

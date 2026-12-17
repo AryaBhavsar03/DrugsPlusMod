@@ -3,6 +3,7 @@ using MapPlus;
 using MapPlus.Dev;
 using MapPlus.MapArt;
 using MapPlus.Region;
+using MapPlus.World;
 using MelonLoader;
 using Schedule1Mods.Shared;
 using UnityEngine;
@@ -71,7 +72,18 @@ namespace MapPlus
 
         public override void OnUpdate()
         {
-            if (!_inMain || Time.unscaledTime < _nextTick)
+            if (!_inMain)
+                return;
+            try
+            {
+                CopyDrawer.Draw();
+            }
+            catch (Exception e)
+            {
+                LoggerInstance.Error($"Sunset Shores drawing failed: {e}");
+                CopyDrawer.Clear();
+            }
+            if (Time.unscaledTime < _nextTick)
                 return;
             _nextTick = Time.unscaledTime + 1f;
             try

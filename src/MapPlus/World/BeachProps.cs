@@ -544,7 +544,10 @@ namespace MapPlus.World
                     var y = Site.GroundAt(p.x, p.z);
                     var scale = 0.8f + (float)rng.NextDouble() * 1.4f;
                     var rot = Quaternion.Euler((float)rng.NextDouble() * 20f - 10f, (float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 20f - 10f);
-                    ObjectCloner.Clone(pool[next++], new Vector3(p.x, y - 0.35f * scale, p.z), rot, parent, "Rock", null, scale);
+                    var rock = ObjectCloner.NextFree(pool, ref next);
+                    if (rock == null)
+                        break;
+                    ObjectCloner.Clone(rock, new Vector3(p.x, y - 0.35f * scale, p.z), rot, parent, "Rock", null, scale);
                     placed++;
                 }
             }
@@ -559,14 +562,16 @@ namespace MapPlus.World
             var placed = 0;
             var lamps = Pool("Lamp post");
             var benches = Pool("OutdoorBench");
-            var shrub = FindFirst("Shrub");
-            var bin = GameObject.Find("Map/Hyland Point/Region_Downtown/Gas Station/Rubbish bin");
+            var shrubs = Pool("Shrub");
+            var bins = Pool("Rubbish bin");
+            var planters = Pool("WoodPlanter");
             var li = 0;
             void Lamp(float x, float z, float yaw)
             {
-                if (li >= lamps.Count)
+                var lamp = ObjectCloner.NextFree(lamps, ref li);
+                if (lamp == null)
                     return;
-                ObjectCloner.Clone(lamps[li++], new Vector3(x, Town.RoadY + 0.1f, z), Quaternion.Euler(0f, yaw, 0f), parent, "Lamp post", go => ObjectCloner.StripGameplay(go));
+                ObjectCloner.Clone(lamp, new Vector3(x, Town.RoadY + 0.1f, z), Quaternion.Euler(0f, yaw, 0f), parent, "Lamp post", go => ObjectCloner.StripGameplay(go));
                 placed++;
             }
             // lamp posts on the outer sidewalks of the loop and down Sunset Drive
@@ -587,9 +592,10 @@ namespace MapPlus.World
                 (new Vector3(Town.EastX + Town.RoadHalf + 1.5f, 0f, Town.SouthZ - 1f), 270f),
             })
             {
-                if (bi >= benches.Count)
+                var bench = ObjectCloner.NextFree(benches, ref bi);
+                if (bench == null)
                     break;
-                ObjectCloner.Clone(benches[bi++], new Vector3(pos.x, Site.GroundAt(pos.x, pos.z), pos.z), Quaternion.Euler(0f, yaw, 0f), parent, "Bench", go => ObjectCloner.StripGameplay(go));
+                ObjectCloner.Clone(bench, new Vector3(pos.x, Site.GroundAt(pos.x, pos.z), pos.z), Quaternion.Euler(0f, yaw, 0f), parent, "Bench", go => ObjectCloner.StripGameplay(go));
                 placed++;
             }
             foreach (var t in new[] { 0.28f, 0.52f, 0.8f })
@@ -601,33 +607,60 @@ namespace MapPlus.World
                 if (!Site.IsFree(p.x, p.z, 1f))
                     continue;
                 var sea = Layout.Seaward(t);
-                ObjectCloner.Clone(benches[bi++], new Vector3(p.x, Site.GroundAt(p.x, p.z), p.z), Quaternion.Euler(0f, Mathf.Atan2(sea.x, sea.z) * Mathf.Rad2Deg + 180f, 0f), parent, "Bench", go => ObjectCloner.StripGameplay(go));
+                var seat = ObjectCloner.NextFree(benches, ref bi);
+                if (seat == null)
+                    break;
+                ObjectCloner.Clone(seat, new Vector3(p.x, Site.GroundAt(p.x, p.z), p.z), Quaternion.Euler(0f, Mathf.Atan2(sea.x, sea.z) * Mathf.Rad2Deg + 180f, 0f), parent, "Bench", go => ObjectCloner.StripGameplay(go));
                 placed++;
             }
-            // bins at the forecourt and the boardwalk heads
-            if (bin != null)
-                foreach (var pos in new[] { new Vector3(Town.Forecourt.xMin + 1f, 0f, Town.Forecourt.yMin + 3f), new Vector3(53.6f, 0f, 178.6f), new Vector3(Town.WestX - Town.RoadHalf - 0.8f, 0f, 114.5f) })
-                {
-                    ObjectCloner.Clone(bin, new Vector3(pos.x, Site.GroundAt(pos.x, pos.z), pos.z), Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), parent, "Bin", go => ObjectCloner.StripGameplay(go));
-                    placed++;
-                }
-            // shrubs round the Shore Stop and the Estate's court
-            if (shrub != null)
+            // bins at the forecourt and the boardwalk heads (each from a different one of the game's)
+            var bi2 = 0;
+            foreach (var pos in new[] { new Vector3(Town.Forecourt.xMin + 1f, 0f, Town.Forecourt.yMin + 3f), new Vector3(53.6f, 0f, 178.6f), new Vector3(Town.WestX - Town.RoadHalf - 0.8f, 0f, 114.5f) })
             {
-                var spots = new List<Vector2>
-                {
-                    new(Town.Store.xMax + 1.2f, Town.Store.yMax - 1f), new(Town.Store.xMax + 1.2f, Town.Store.yMax - 4f), new(Town.Store.xMin + 2f, Town.Store.yMax + 1.1f),
-                    new(Town.Store.xMin + 6f, Town.Store.yMax + 1.1f), new(Town.Store.xMin + 11f, Town.Store.yMax + 1.1f),
-                    new(Town.EstateCourt.xMin + 22f, Town.EstateCourt.yMax + 1.2f), new(Town.EstateCourt.xMin + 25f, Town.EstateCourt.yMax + 1.2f),
-                    new(Town.EstateCourt.xMin + 0.8f, Town.EstateCourt.yMin + 3f), new(Town.EstateCourt.xMax - 0.8f, Town.EstateCourt.yMin + 3f),
-                };
-                foreach (var s in spots)
-                {
-                    ObjectCloner.Clone(shrub, new Vector3(s.x, Site.GroundAt(s.x, s.y), s.y), Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), parent, "Shrub", go => ObjectCloner.StripGameplay(go), 0.8f + (float)rng.NextDouble() * 0.4f);
-                    placed++;
-                }
+                var bin = ObjectCloner.NextFree(bins, ref bi2);
+                if (bin == null)
+                    break;
+                ObjectCloner.Clone(bin, new Vector3(pos.x, Site.GroundAt(pos.x, pos.z), pos.z), Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), parent, "Bin", go => ObjectCloner.StripGameplay(go));
+                placed++;
+            }
+            // the game's wooden planters along the Shore Stop's north walk, between its windows and doors
+            var pi = 0;
+            foreach (var x in new[] { 7.5f, 14.5f, 31f })
+            {
+                var original = ObjectCloner.NextFree(planters, ref pi);
+                if (original == null)
+                    break;
+                var at = new Vector3(Town.Store.xMin + x, Town.RoadY - 0.03f, Town.Store.yMax + 0.75f);
+                ObjectCloner.Clone(original, at, Quaternion.Euler(0f, PlanterYaw(original), 0f), parent, "Planter", go => ObjectCloner.StripGameplay(go));
+                placed++;
+            }
+            // shrubs round the Estate's court (each from a different one of the game's)
+            var si = 0;
+            foreach (var s in new List<Vector2>
+                     {
+                         new(Town.EstateCourt.xMin + 22f, Town.EstateCourt.yMax + 1.2f), new(Town.EstateCourt.xMin + 25f, Town.EstateCourt.yMax + 1.2f),
+                         new(Town.EstateCourt.xMin + 0.8f, Town.EstateCourt.yMin + 3f), new(Town.EstateCourt.xMax - 0.8f, Town.EstateCourt.yMin + 3f),
+                     })
+            {
+                var shrub = ObjectCloner.NextFree(shrubs, ref si);
+                if (shrub == null)
+                    break;
+                ObjectCloner.Clone(shrub, new Vector3(s.x, Site.GroundAt(s.x, s.y), s.y), Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), parent, "Shrub", go => ObjectCloner.StripGameplay(go), 0.8f + (float)rng.NextDouble() * 0.4f);
+                placed++;
             }
             return placed;
+        }
+
+        /// <summary>The turn that lays one of the game's planters lengthwise along x (its box is longer one way).</summary>
+        private static float PlanterYaw(GameObject planter)
+        {
+            var r = planter.GetComponentInChildren<Renderer>();
+            if (r == null)
+                return 0f;
+            var size = r.bounds.size;
+            var yaw = planter.transform.eulerAngles.y;
+            // keep its own turn if it already runs along x, else turn it a quarter further
+            return size.x >= size.z ? yaw : yaw + 90f;
         }
 
         /// <summary>Every active object of a name (the original and its numbered copies), to copy each once.</summary>

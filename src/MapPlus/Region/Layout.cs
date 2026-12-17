@@ -42,16 +42,38 @@ namespace MapPlus.Region
         private const float BankWidth = 3.5f;
         private const float BankFootY = -2.6f;
 
+        /// <summary>Level grass kept beside every sidewalk, wherever the beach comes close (Sunset Drive by the wharf).</summary>
+        public const float RoadVerge = 2f;
+
+        /// <summary>How steeply the ground falls away beyond a road's verge where the beach is close (rise over run).</summary>
+        private const float Embankment = 0.75f;
+
         // ------------------------------------------------------------------------------------------ queries
 
         /// <summary>
         /// Target terrain height at (x, z), or null where MapPlus leaves the game's terrain alone. Dry land, then
-        /// the beach: a short dune bank, a slope of sand into the water, and a drop to the seabed (y -10).
+        /// the beach: a short dune bank, a slope of sand into the water, and a drop to the seabed (y -10). Next to
+        /// a road the ground stays level for <see cref="RoadVerge"/> metres past the sidewalk and then falls away no
+        /// steeper than an embankment, so no sidewalk ever hangs over the beach.
         /// </summary>
         public static float? TargetY(float x, float z)
         {
             if (x < MinX || x > MaxX || z < MinZ || z > MaxZ)
                 return null;
+            var shore = ShoreY(x, z);
+            // (the Downtown waterfront south of the wharf is the game's own ground)
+            if (z < Town.DowntownRoadZ + 3f)
+                return shore;
+            var r = Town.RoadEdgeDistance(x, z);
+            if (r > RoadVerge + 13f)
+                return shore;
+            var bank = GroundY - Math.Max(0f, r - RoadVerge) * Embankment;
+            return shore.HasValue ? Math.Max(shore.Value, bank) : bank;
+        }
+
+        /// <summary>The land and beach alone, roads left out.</summary>
+        private static float? ShoreY(float x, float z)
+        {
             var (d, s) = Sample(x, z);
             if (d < -14f)
                 return null;
@@ -76,15 +98,16 @@ namespace MapPlus.Region
             if (x < MinX || x > MaxX || z < MinZ || z > MaxZ)
                 return false;
             var (d, s) = Sample(x, z);
-            return d >= BeachWidth(s) + margin;
+            return d >= BeachWidth(s) + margin || Town.RoadEdgeDistance(x, z) < RoadVerge - margin;
         }
 
-        /// <summary>Sand weight at (x, z): 0 on the grass, 1 on the beach (and under the water near it).</summary>
+        /// <summary>Sand weight at (x, z): 0 on the grass (and the road verges), 1 on the beach and under the water near it.</summary>
         public static float SandWeight(float x, float z)
         {
             var (d, s) = Sample(x, z);
             var w = BeachWidth(s);
-            return Fast.SmoothStep(0f, 1f, Fast.InverseLerp(w + 0.5f, w - 1.5f, d));
+            var sand = Fast.SmoothStep(0f, 1f, Fast.InverseLerp(w + 0.5f, w - 1.5f, d));
+            return sand * Fast.SmoothStep(0f, 1f, Fast.InverseLerp(RoadVerge - 0.5f, RoadVerge + 2.5f, Town.RoadEdgeDistance(x, z)));
         }
 
         /// <summary>Seabed weight (blends the sand into the game's seabed out in the water).</summary>

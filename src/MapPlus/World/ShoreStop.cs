@@ -29,6 +29,7 @@ namespace MapPlus.World
         // The building's own frame: origin at the south-west corner of the store, x east, z north
         private static Vector3 Origin => new(Town.Store.xMin, Layout.GroundY, Town.Store.yMin);
         private static Vector3 World(float x, float y, float z) => Origin + new Vector3(x, y, z);
+        private static Rect Local(Rect world) => new(world.x - Town.Store.xMin, world.y - Town.Store.yMin, world.width, world.height);
 
         private const float W = 33f, D = 17f, GasH = 5f, HardH = 6.6f, Split = 17f, DockZ = 6.4f;
 
@@ -111,15 +112,23 @@ namespace MapPlus.World
             mb.Block(new Vector3(19.1f, 0f, 12.9f), new Vector3(20f, 1.05f, 16.3f), navy);
             mb.Block(new Vector3(19f, 1.05f, 12.8f), new Vector3(20.1f, 1.12f, 16.4f), Materials.White);
 
-            // The forecourt: concrete from Sunset Drive to the store front
-            mb.Block(new Vector3(Town.Forecourt.xMin - Town.Store.xMin, -0.04f, Town.Forecourt.yMin - Town.Store.yMin), new Vector3(0f, 0.02f, Town.Forecourt.yMax - Town.Store.yMin), Materials.Concrete, false);
+            // The whole block is paved out to the sidewalks: the forecourt from Sunset Drive to the store front,
+            // walks along the south and north walls, a service lane down the east side
+            var block = Local(Town.Block);
+            var forecourt = Local(Town.Forecourt);
+            mb.Block(new Vector3(forecourt.xMin, -0.04f, forecourt.yMin), new Vector3(forecourt.xMax, 0.02f, forecourt.yMax), Materials.Concrete, false);
+            mb.Block(new Vector3(0f, -0.04f, block.yMin), new Vector3(Split, 0.02f, 0f), Materials.Concrete, false);
+            mb.Block(new Vector3(0f, -0.04f, D), new Vector3(block.xMax, 0.02f, block.yMax), Materials.Concrete, false);
 
-            // The dock apron: darker asphalt, painted bays, yellow bollards
+            // The dock apron: asphalt from the road (the sidewalk gives way to a driveway) to the docks and on up the
+            // service lane, level with the road; painted bays, yellow bollards
             var yellow = Materials.Flat("safety yellow", new Color(0.86f, 0.7f, 0.12f));
-            mb.Block(new Vector3(Split, 0f, -1f), new Vector3(W, 0.03f, DockZ), Materials.Asphalt, false);
+            var apron = Local(Town.DockApron);
+            mb.Block(new Vector3(apron.xMin, -0.04f, apron.yMin), new Vector3(apron.xMax, 0.05f, DockZ), Materials.Asphalt, false);
+            mb.Block(new Vector3(W, -0.04f, DockZ), new Vector3(block.xMax, 0.05f, D), Materials.Asphalt, false);
             foreach (var x in new[] { 18.75f, 22.45f, 26.15f, 29.85f, 33.55f })
             {
-                mb.Block(new Vector3(x - 0.06f, 0.03f, -0.8f), new Vector3(x + 0.06f, 0.04f, DockZ), yellow, false);
+                mb.Block(new Vector3(x - 0.06f, 0.05f, apron.yMin + 1.2f), new Vector3(x + 0.06f, 0.06f, DockZ), yellow, false);
                 if (x < W)
                     mb.Cylinder(new Vector3(x, 0f, DockZ - 0.35f), new Vector3(x, 1.1f, DockZ - 0.35f), 0.12f, 0.12f, 8, yellow);
             }

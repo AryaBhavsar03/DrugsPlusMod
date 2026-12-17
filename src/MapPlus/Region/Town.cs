@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace MapPlus.Region
@@ -16,8 +17,39 @@ namespace MapPlus.Region
         /// <summary>Shore Drive, the loop (road centre lines). Sunset Drive is its west side and runs on south to Downtown.</summary>
         public const float WestX = 51.5f, EastX = 111.5f, SouthZ = 141f, NorthZ = 171f;
 
-        /// <summary>Half the width of a road piece with its sidewalks (the game's 10 m pieces are 11.2 m across).</summary>
-        public const float RoadHalf = 5.6f;
+        /// <summary>Half the width of a road piece with its sidewalks: 3 m of asphalt and a 2 m sidewalk each side.</summary>
+        public const float RoadHalf = 5f;
+
+        /// <summary>
+        /// The road centre lines: Sunset Drive from the wharf (the Downtown T's north edge) and the loop. Corners
+        /// are taken square; the bends lie inside them.
+        /// </summary>
+        public static readonly (Vector2 A, Vector2 B)[] RoadLines =
+        {
+            (new Vector2(WestX, DowntownRoadZ + RoadHalf), new Vector2(WestX, NorthZ)),
+            (new Vector2(WestX, NorthZ), new Vector2(EastX, NorthZ)),
+            (new Vector2(EastX, NorthZ), new Vector2(EastX, SouthZ)),
+            (new Vector2(EastX, SouthZ), new Vector2(WestX, SouthZ)),
+        };
+
+        /// <summary>Metres from (x, z) to the outer edge of the nearest sidewalk (negative on the road itself).</summary>
+        public static float RoadEdgeDistance(float x, float z)
+        {
+            var best = float.MaxValue;
+            foreach (var (a, b) in RoadLines)
+            {
+                float dx = b.x - a.x, dz = b.y - a.y;
+                var len2 = dx * dx + dz * dz;
+                var t = len2 > 0f ? ((x - a.x) * dx + (z - a.y) * dz) / len2 : 0f;
+                t = t < 0f ? 0f : t > 1f ? 1f : t;
+                var px = a.x + dx * t - x;
+                var pz = a.y + dz * t - z;
+                var d2 = px * px + pz * pz;
+                if (d2 < best)
+                    best = d2;
+            }
+            return MathF.Sqrt(best) - RoadHalf;
+        }
 
         public enum Role { Couple, Single, Dealer }
 
@@ -92,14 +124,20 @@ namespace MapPlus.Region
         /// <summary>The Shore Stop building (inside the loop): its west front faces Sunset Drive across the pumps.</summary>
         public static readonly Rect Store = new(70f, 147.6f, 33f, 17f);
 
+        /// <summary>The whole block inside the loop, sidewalk edge to sidewalk edge: all of it paved.</summary>
+        public static readonly Rect Block = Rect.MinMaxRect(WestX + RoadHalf, SouthZ + RoadHalf, EastX - RoadHalf, NorthZ - RoadHalf);
+
         /// <summary>The forecourt with the canopy and pumps, between Sunset Drive and the store front.</summary>
-        public static readonly Rect Forecourt = new(WestX + RoadHalf, 146.6f, 70f - (WestX + RoadHalf), 18.8f);
+        public static readonly Rect Forecourt = Rect.MinMaxRect(Block.xMin, Block.yMin, Store.xMin, Block.yMax);
 
         /// <summary>Where the hardware half begins (east of this x).</summary>
         public const float HardwareStartX = 87f;
 
-        /// <summary>The loading docks: recessed into the south wall of the hardware half, opening onto the loop's south side.</summary>
-        public static readonly Rect DockApron = new(HardwareStartX, 146.6f, 103f - HardwareStartX, 6.4f);
+        /// <summary>
+        /// The loading docks' apron: asphalt from the loop's south side (its sidewalk gives way to a driveway here)
+        /// up to the dock doors in the hardware half's south wall, and on round the store's east side.
+        /// </summary>
+        public static readonly Rect DockApron = Rect.MinMaxRect(HardwareStartX - 0.5f, SouthZ + 3f, Block.xMax, Store.yMin + 6.4f);
 
         // ------------------------------------------------------------------------------------------ the Estate
 

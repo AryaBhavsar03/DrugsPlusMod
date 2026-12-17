@@ -31,6 +31,7 @@ namespace MapPlus.Region
             var started = Time.realtimeSinceStartup;
             Houses.Clear();
             Site.Reset();
+            CopyDrawer.Clear();
             Root = new GameObject(RootName);
 
             var ok = Step(log, "land", () => LandBuilder.Build(log));
@@ -61,6 +62,7 @@ namespace MapPlus.Region
             Physics.SyncTransforms();
             Step(log, "beach", () => BeachProps.Build(Root.transform, log));
             Physics.SyncTransforms();
+            Step(log, "copies", () => log.Msg($"Sunset Shores: {CopyDrawer.Adopt(Root.transform)} copied parts of the game's drawn by MapPlus ({CopyDrawer.SubMeshCount} sub-meshes)."));
             Step(log, "navmesh", () => RegionNavMesh.Build(log));
 
             log.Msg($"Sunset Shores built in {(Time.realtimeSinceStartup - started) * 1000f:0} ms: {Houses.Count} houses, {Roads?.Placed.Count ?? 0} road pieces, {Palms.Planted.Count} palms.");
@@ -96,6 +98,7 @@ namespace MapPlus.Region
             HouseCopier.Reset();
             Palms.Reset();
             Site.Reset();
+            CopyDrawer.Clear();
             Root = null;
             Roads = null;
             Houses.Clear();
@@ -120,9 +123,8 @@ namespace MapPlus.Region
             foreach (var original in FindRoadPiecesAt(new Vector3(Town.WestX, 0f, Town.DowntownRoadZ), 2f))
                 original.SetActive(false);
             Roads.Place(RoadBuilder.Piece.T, new Vector3(Town.WestX, 0f, Town.DowntownRoadZ), 180f);
-            // across the wharf (just above its deck), then on north
-            Roads.Run(new Vector3(Town.WestX, y + 0.02f, Town.DowntownRoadZ + 10f), new Vector3(Town.WestX, y + 0.02f, Town.DowntownRoadZ + 20f));
-            Roads.Run(new Vector3(Town.WestX, y, Town.DowntownRoadZ + 30f), new Vector3(Town.WestX, y, Town.SouthZ - 10f));
+            // across the wharf (its floor is cut away round the road) and on north
+            Roads.Run(new Vector3(Town.WestX, y, Town.DowntownRoadZ + 10f), new Vector3(Town.WestX, y, Town.SouthZ - 10f));
             Roads.Place(RoadBuilder.Piece.T, new Vector3(Town.WestX, y, Town.SouthZ), 270f);
             Roads.Run(new Vector3(Town.WestX, y, Town.SouthZ + 10f), new Vector3(Town.WestX, y, Town.NorthZ - 10f));
             Roads.Place(RoadBuilder.Piece.Bend, new Vector3(Town.WestX, y, Town.NorthZ), 0f);
@@ -131,6 +133,17 @@ namespace MapPlus.Region
             Roads.Run(new Vector3(Town.EastX, y, Town.NorthZ - 10f), new Vector3(Town.EastX, y, Town.SouthZ + 10f));
             Roads.Place(RoadBuilder.Piece.Bend, new Vector3(Town.EastX, y, Town.SouthZ), 180f);
             Roads.Run(new Vector3(Town.EastX - 10f, y, Town.SouthZ), new Vector3(Town.WestX + 10f, y, Town.SouthZ));
+
+            // The loading docks' driveway: the loop's north sidewalk gives way to the dock apron in front of the docks
+            var cut = 0;
+            for (var i = 0; i < parent.childCount; i++)
+            {
+                var piece = parent.GetChild(i);
+                var p = piece.position;
+                if (Mathf.Abs(p.z - Town.SouthZ) < 0.5f && p.x > Town.DockApron.xMin && p.x < Town.DockApron.xMax)
+                    cut += Roads.RemoveSidewalk(piece.gameObject, c => c.z > Town.SouthZ);
+            }
+            log.Msg($"Sunset Shores roads: {Roads.Placed.Count} pieces, {cut} sidewalks cut for the dock driveway.");
         }
 
         private static IEnumerable<GameObject> FindRoadPiecesAt(Vector3 center, float tolerance)
@@ -155,7 +168,45 @@ namespace MapPlus.Region
                 return;
             var corridor = new Bounds(new Vector3(Town.WestX, 0f, 99f), new Vector3(11f, 20f, 18f));
             var hidden = 0;
-            foreach (var group in new[] { "Fence", "Road barriers", "Lamps", "Planters", "Seats" })
+            float roadWest = Town.WestX - Town.RoadHalf, roadEast = Town.WestX + Town.RoadHalf;
+
+            // The deck: its long plank floor is cut in two either side of the road (it is a plain box with a
+            // world-space material, so the halves need no new UVs); the steps up onto it from the road go.
+            var floor = pier.transform.Find("Floor");
+            var parts = new List<Transform>();
+            for (var i = 0; floor != null && i < floor.childCount; i++)
+                parts.Add(floor.GetChild(i));
+            foreach (var part in parts)
+            {
+                var renderer = part.GetComponent<Renderer>();
+                if (renderer == null || !part.gameObject.activeSelf)
+                    continue;
+                var b = renderer.bounds;
+                if (b.max.x <= roadWest || b.min.x >= roadEast || b.max.z < 94f || b.min.z > 106f)
+                    continue;
+                var turned = Mathf.Abs(Mathf.DeltaAngle(part.eulerAngles.y, 0f)) > 1f;
+                if (renderer.isPartOfStaticBatch || turned || b.size.x < 15f)
+                {
+                    part.gameObject.SetActive(false);
+                    hidden++;
+                    continue;
+                }
+                var scale = part.localScale;
+                var unit = b.size.x / scale.x; // world metres per unit of x scale
+                var east = UnityEngine.Object.Instantiate(part.gameObject, part.parent);
+                east.name = part.name + " (MapPlus east of Sunset Drive)";
+                SetSpan(east.transform, roadEast, b.max.x, unit);
+                SetSpan(part, b.min.x, roadWest, unit);
+                part.name += " (MapPlus west of Sunset Drive)";
+                log.Msg($"Wharf floor cut round Sunset Drive: x {b.min.x:0.0}..{roadWest:0.0} and {roadEast:0.0}..{b.max.x:0.0}.");
+            }
+
+            // The curfew sign stood in the new junction: it moves onto the deck beside the road, still facing traffic
+            var vms = GameObject.Find("Map/Hyland Point/VMS Boards/VMS Board (7)");
+            if (vms != null && Mathf.Abs(vms.transform.position.x - Town.WestX) < Town.RoadHalf + 1f && Mathf.Abs(vms.transform.position.z - 96f) < 3f)
+                vms.transform.position = new Vector3(roadEast + 1.9f, vms.transform.position.y, 99.6f);
+
+            foreach (var group in new[] { "Fence", "Road barriers", "Lamps", "Planters", "Seats", "Supports" })
             {
                 var g = pier.transform.Find(group);
                 if (g == null)
@@ -177,6 +228,15 @@ namespace MapPlus.Region
                 }
             }
             log.Msg($"Wharf opened for Sunset Drive ({hidden} objects hidden).");
+        }
+
+        /// <summary>Stretches a plain box (unturned) along x to run from <paramref name="xMin"/> to <paramref name="xMax"/>.</summary>
+        private static void SetSpan(Transform box, float xMin, float xMax, float metresPerUnit)
+        {
+            var s = box.localScale;
+            box.localScale = new Vector3((xMax - xMin) / metresPerUnit, s.y, s.z);
+            var p = box.position;
+            box.position = new Vector3((xMin + xMax) / 2f, p.y, p.z);
         }
 
         /// <summary>A GUID derived from a name, so a building keeps its identity across loads.</summary>

@@ -160,9 +160,8 @@ namespace MapPlus.MapArt
         /// <summary>Building footprints and forecourts (world centre and size, yaw, colour), in drawing order.</summary>
         private static IEnumerable<(Rect Rect, float Yaw, Color32 Color)> Footprints()
         {
-            // Paved ground first: the forecourt, the dock apron, the Estate's court and its deck over the dunes
-            yield return (Town.Forecourt, 0f, Plaza);
-            yield return (Town.DockApron, 0f, Plaza);
+            // Paved ground first: the Shore Stop's block (paved sidewalk to sidewalk), the Estate's court and its deck
+            yield return (Town.Block, 0f, Plaza);
             yield return (Town.EstateCourt, 0f, Plaza);
             yield return (new Rect(Town.Estate.xMin + 2f, Town.Estate.yMax, Town.Estate.width - 4f, 7.5f), 0f, Plaza);
             // Then the buildings
