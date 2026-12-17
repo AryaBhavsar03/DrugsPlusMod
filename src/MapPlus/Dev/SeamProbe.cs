@@ -206,6 +206,9 @@ namespace MapPlus.Dev
                 (new Vector3(66f, 2.3f, 190f), new Vector3(66f, 2f, 200f), "estate_inside_west_wing"),
                 (new Vector3(81f, 5.6f, 195f), new Vector3(70f, 5f, 195f), "estate_inside_upstairs"),
                 (new Vector3(118f, 3f, 176f), new Vector3(119f, 1f, 190f), "house9_front"),
+                (new Vector3(59f, 1.1f, 178.5f), new Vector3(67f, 0.4f, 182.5f), "estate_porch_west_end"),
+                (new Vector3(75f, 0.9f, 177.5f), new Vector3(75f, 0.5f, 182f), "estate_porch_front"),
+                (new Vector3(100f, 1.1f, 178.5f), new Vector3(96f, 0.4f, 183f), "estate_porch_east_end"),
             };
             foreach (var shot in shots)
                 yield return BayProbe.Shot(ctx, shot.From, shot.To, shot.Name);

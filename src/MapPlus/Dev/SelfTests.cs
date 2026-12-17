@@ -168,6 +168,12 @@ namespace MapPlus.Dev
             var doorBlocked = Physics.Raycast(doorRay, Vector3.forward, out var dh, 4f, ~0, QueryTriggerInteraction.Ignore);
             ctx.Check("estate.front_door_open", !doorBlocked, doorBlocked ? $"blocked by {dh.collider.name} at {dh.point}" : "clear into the hall");
             var stairsUp = Physics.Raycast(estateOrigin + new Vector3(12.95f, 4f, 8.4f), Vector3.down, out var sh, 4f, ~0, QueryTriggerInteraction.Ignore);
+            // the veranda stands on a base, not in the air: just under its deck, a little in from the edge, it is solid
+            foreach (var x in new[] { 8f, 15f, 31f, 38f })
+            {
+                var under = Physics.Raycast(estateOrigin + new Vector3(x, 0.25f, -5.5f), Vector3.forward, out var uh, 1.5f, ~0, QueryTriggerInteraction.Ignore);
+                ctx.Check($"estate.porch_base.x{x:0}", under && uh.point.z - estateOrigin.z < -4.3f, under ? $"{uh.collider.name} at z {uh.point.z - estateOrigin.z:0.00}" : "nothing under the deck");
+            }
             ctx.Check("estate.stairs", stairsUp && sh.point.y > estateOrigin.y + 1.5f && sh.point.y < estateOrigin.y + 3f, stairsUp ? $"{sh.point.y:0.00}" : "none");
 
             // Houses stand on level ground: the lowest ground under each one's outline is the town's level

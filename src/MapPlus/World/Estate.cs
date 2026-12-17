@@ -223,6 +223,8 @@ namespace MapPlus.World
             foreach (var (x0, x1, back) in new[] { (6f, 12f, 1f), (12f, 18f, 0f), (18f, 28f, -2f), (28f, 34f, 0f), (34f, 40f, 2f) })
             {
                 mb.Block(new Vector3(x0, B - 0.1f, -4.5f), new Vector3(x1, B + 0.05f, back - Wall / 2f), Materials.Deck);
+                // its stone base, down into the ground like the house's plinth, a little in from the deck's edges
+                mb.Block(new Vector3(x0 == 6f ? 6.08f : x0, -0.6f, -4.42f), new Vector3(x1 == 40f ? 39.92f : x1, B - 0.1f, back - Wall / 2f), stone);
                 mb.Block(new Vector3(x0 == 6f ? 5.8f : x0, L1, -4.7f), new Vector3(x1 == 40f ? 40.2f : x1, L1 + 0.3f, back - Wall / 2f), trim);
             }
             for (var x = 6.4f; x <= 39.7f; x += 3.7f)
