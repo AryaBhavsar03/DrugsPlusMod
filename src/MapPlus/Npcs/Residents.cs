@@ -17,23 +17,24 @@ namespace MapPlus.Npcs
     {
         // ------------------------------------------------------------------------------------------ places
 
-        private static Vector3 Beach(float x, float depth = 7f)
+        /// <summary>A spot on the beach: t runs round the coast (0 the wharf end, 1 the Uptown cliffs), inland metres from the water.</summary>
+        private static Vector3 Beach(float t, float inland = 7f) => Layout.BeachPoint(t, inland);
+
+        /// <summary>The resident's back yard, between the house and the beach.</summary>
+        private static Vector3 Yard(string home)
         {
-            var z = Layout.CurveZ(Layout.DuneLine, x) + depth;
-            return new Vector3(x, Layout.TargetY(x, z) ?? -3f, z);
+            var lot = Town.Lots.First(l => l.Name == home);
+            var back = Quaternion.Euler(0f, lot.Facing, 0f) * Vector3.back;
+            var p = new Vector2(lot.Front.x + back.x * 16f, lot.Front.y + back.z * 16f);
+            return new Vector3(p.x, Layout.TargetY(p.x, p.y) ?? Layout.GroundY, p.y);
         }
 
-        private static Vector3 Deck(string home)
-        {
-            var lot = SunsetShores.Lots.First(l => l.Name == home);
-            return new Vector3(lot.CenterX, Layout.GroundY + 0.35f, SunsetShores.LotFrontZ + 18f);
-        }
-
-        private static readonly Vector3 GasMart = new(44f, 0f, 129f);
-        private static readonly Vector3 Park = new(76f, Layout.GroundY, 121f);
-        private static readonly Vector3 Tower = Beach(57f, 10f);
-        private static readonly Vector3 Steps = Beach(10f, 5f);
+        private static readonly Vector3 GasMart = new(Town.Store.xMin - 3.5f, Layout.GroundY, Town.Store.yMin + 6f);
+        private static readonly Vector3 Park = new(80f, Layout.GroundY, 129.5f);
+        private static readonly Vector3 Tower = Beach(0.6f, 4f);
+        private static readonly Vector3 Steps = new(52.5f, Layout.GroundY, 180f);
         private static readonly Vector3 WharfEnd = new(48f, 0.05f, 107f);
+        private static readonly Vector3 EstateGate = new(Town.EstateCourt.xMin - 2f, Layout.GroundY, Town.NorthZ + Town.RoadHalf + 1f);
 
         // ------------------------------------------------------------------------------------------ looks
 
@@ -150,7 +151,7 @@ namespace MapPlus.Npcs
 
         public static readonly ResidentSpec GloriaFeldman = new()
         {
-            Id = "mapplus_gloria_feldman", FirstName = "Gloria", LastName = "Feldman", Home = "13 Shore Drive",
+            Id = "mapplus_gloria_feldman", FirstName = "Gloria", LastName = "Feldman", Home = "11 Shore Drive",
             Bio = "Starred in films nobody remembers; she remembers every line.",
             Gender = 1f, Height = 0.92f, Weight = 0.35f, Skin = C(236, 196, 170),
             Hair = Hair + "bun/Bun", HairColor = C(226, 224, 232), Face = Layer + "Face/Face_SlightSmile",
@@ -168,7 +169,7 @@ namespace MapPlus.Npcs
 
         public static readonly ResidentSpec StanleyFeldman = new()
         {
-            Id = "mapplus_stanley_feldman", FirstName = "Stanley", LastName = "Feldman", Home = "13 Shore Drive",
+            Id = "mapplus_stanley_feldman", FirstName = "Stanley", LastName = "Feldman", Home = "11 Shore Drive",
             Bio = "Retired film producer. Still takes calls from the deck.",
             Gender = 0f, Height = 0.96f, Weight = 0.6f, Skin = C(224, 184, 158),
             Hair = Hair + "balding/Balding", HairColor = C(222, 222, 222), Face = Layer + "Face/Face_SlightFrown",
@@ -185,7 +186,7 @@ namespace MapPlus.Npcs
 
         public static readonly ResidentSpec JadeMonroe = new()
         {
-            Id = "mapplus_jade_monroe", FirstName = "Jade", LastName = "Monroe", Home = "17 Shore Drive",
+            Id = "mapplus_jade_monroe", FirstName = "Jade", LastName = "Monroe", Home = "15 Shore Drive",
             Bio = "Fashion designer. Her next collection is \"inspired by the beach\".",
             Gender = 1f, Height = 1f, Weight = 0.24f, Skin = C(118, 78, 56),
             Hair = Hair + "doubletopknot/DoubleTopKnot", HairColor = C(52, 22, 60), Face = Layer + "Face/Face_NeutralPout",
@@ -202,7 +203,7 @@ namespace MapPlus.Npcs
 
         public static readonly ResidentSpec TyrellMonroe = new()
         {
-            Id = "mapplus_tyrell_monroe", FirstName = "Tyrell", LastName = "Monroe", Home = "17 Shore Drive",
+            Id = "mapplus_tyrell_monroe", FirstName = "Tyrell", LastName = "Monroe", Home = "15 Shore Drive",
             Bio = "Music producer with a studio in the basement and a gold record by the door.",
             Gender = 0f, Height = 1.06f, Weight = 0.5f, Skin = C(96, 62, 46),
             Hair = Hair + "closebuzzcut/CloseBuzzCut", HairColor = C(20, 16, 14), Face = Layer + "Face/Face_Neutral",
@@ -255,7 +256,7 @@ namespace MapPlus.Npcs
 
         public static readonly ResidentSpec DexHolloway = new()
         {
-            Id = "mapplus_dex_holloway", FirstName = "Dex", LastName = "Holloway", Home = "11 Shore Drive",
+            Id = "mapplus_dex_holloway", FirstName = "Dex", LastName = "Holloway", Home = "13 Shore Drive",
             Bio = "Day trader. Three screens, no sleep, always buying the dip.",
             Gender = 0f, Height = 1f, Weight = 0.38f, Skin = C(240, 210, 186),
             Hair = Hair + "tony/Tony", HairColor = C(26, 22, 20), Face = Layer + "Face/Face_Agitated",
@@ -275,7 +276,7 @@ namespace MapPlus.Npcs
 
         public static readonly ResidentSpec RoryCalloway = new()
         {
-            Id = "mapplus_rory_calloway", FirstName = "Rory", LastName = "Calloway", Home = "15 Shore Drive",
+            Id = "mapplus_rory_calloway", FirstName = "Rory", LastName = "Calloway", Home = "2 Sunset Drive",
             Bio = "Surf instructor in the small house at 15. Knows everyone on Shore Drive, and what they like.",
             IsDealer = true,
             Gender = 0f, Height = 1.03f, Weight = 0.32f, Skin = C(210, 160, 120),
@@ -302,19 +303,19 @@ namespace MapPlus.Npcs
         static Residents()
         {
             // Couples share parts of their day; everyone is home overnight.
-            Day2(BrookeWhitmore, Beach(31f, 9f), Tower, GasMart, Deck("3 Shore Drive"));
-            Day2(ChadWhitmore, Beach(33f, 6f), GasMart, Park, Deck("3 Shore Drive"));
-            Day2(VanessaDelgado, WharfEnd, Park, Beach(59f, 8f), Deck("7 Shore Drive"));
-            Day2(RafaelDelgado, Deck("7 Shore Drive"), GasMart, WharfEnd, Beach(60f, 8f));
-            Day2(HarperKensington, Beach(74f, 12f), Beach(90f, 9f), Park, Deck("9 Shore Drive"));
-            Day2(ReidKensington, Deck("9 Shore Drive"), Park, Beach(75f, 10f), Tower);
-            Day2(GloriaFeldman, Deck("13 Shore Drive"), Beach(101f, 6f), Park, Deck("13 Shore Drive"));
-            Day2(StanleyFeldman, Deck("13 Shore Drive"), WharfEnd, Beach(102f, 7f), Deck("13 Shore Drive"));
-            Day2(JadeMonroe, Beach(128f, 9f), GasMart, Tower, Deck("17 Shore Drive"));
-            Day2(TyrellMonroe, Deck("17 Shore Drive"), Beach(126f, 8f), GasMart, Tower);
-            Day2(SkylerVance, Beach(18f, 14f), Steps, Beach(40f, 13f), Tower);
-            Day2(NaomiSterling, Deck("5 Shore Drive"), WharfEnd, Beach(45f, 7f), Deck("5 Shore Drive"));
-            Day2(DexHolloway, Deck("11 Shore Drive"), GasMart, Beach(88f, 7f), Park);
+            Day2(BrookeWhitmore, Beach(0.16f, 9f), Tower, GasMart, Yard("3 Shore Drive"));
+            Day2(ChadWhitmore, Beach(0.18f, 6f), GasMart, Park, Yard("3 Shore Drive"));
+            Day2(VanessaDelgado, WharfEnd, Park, Beach(0.36f, 8f), Yard("7 Shore Drive"));
+            Day2(RafaelDelgado, Yard("7 Shore Drive"), GasMart, EstateGate, Beach(0.38f, 8f));
+            Day2(HarperKensington, Beach(0.5f, 10f), Beach(0.56f, 8f), Park, Yard("9 Shore Drive"));
+            Day2(ReidKensington, Yard("9 Shore Drive"), Park, Beach(0.52f, 9f), Tower);
+            Day2(GloriaFeldman, Yard("11 Shore Drive"), Beach(0.66f, 6f), Park, Yard("11 Shore Drive"));
+            Day2(StanleyFeldman, Yard("11 Shore Drive"), WharfEnd, Beach(0.68f, 7f), Yard("11 Shore Drive"));
+            Day2(JadeMonroe, Beach(0.8f, 9f), GasMart, Tower, Yard("15 Shore Drive"));
+            Day2(TyrellMonroe, Yard("15 Shore Drive"), Beach(0.84f, 8f), GasMart, Tower);
+            Day2(SkylerVance, Beach(0.08f, 12f), Steps, Beach(0.28f, 11f), Tower);
+            Day2(NaomiSterling, Yard("5 Shore Drive"), WharfEnd, Beach(0.3f, 7f), Yard("5 Shore Drive"));
+            Day2(DexHolloway, Yard("13 Shore Drive"), GasMart, Beach(0.74f, 7f), Park);
             // The dealer keeps to his house, like the game's dealers; deals take him out.
             RoryCalloway.Routine.Add(Home(0, 1440));
         }

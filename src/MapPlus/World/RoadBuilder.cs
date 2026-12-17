@@ -9,11 +9,11 @@ namespace MapPlus.World
     /// Lays roads out of copies of the game's own road pieces (Map/Hyland Point/Roads). Pieces are 10 m wide
     /// (6 m of asphalt and a 2 m sidewalk each side) and sit on a 10 m grid. In a piece's own frame a straight runs
     /// along z; a T-intersection is open to +x, -x and -z; a cap closes the road toward +z (its open side is -z)
-    /// and is 5 m long.
+    /// and is 5 m long; a bend joins +x and -z.
     /// </summary>
     internal sealed class RoadBuilder
     {
-        public enum Piece { Straight, T, Cap, X }
+        public enum Piece { Straight, T, Cap, X, Bend }
 
         private static readonly Dictionary<Piece, string> TemplatePaths = new()
         {
@@ -21,6 +21,7 @@ namespace MapPlus.World
             [Piece.T] = "Map/Hyland Point/Roads/T-Intersection",
             [Piece.Cap] = "Map/Hyland Point/Roads/Road Cap",
             [Piece.X] = "Map/Hyland Point/Roads/X-Intersection",
+            [Piece.Bend] = "Map/Hyland Point/Roads/Road bend 10m",
         };
 
         private readonly Transform _parent;
@@ -67,9 +68,17 @@ namespace MapPlus.World
                 template = pool[_next[piece]++ % pool.Count];
             if (template == null || !template.activeInHierarchy)
                 return null;
-            var go = ObjectCloner.Clone(template, center, Quaternion.Euler(0f, yaw, 0f), _parent, $"{piece} {center.x:0},{center.z:0}", ObjectCloner.FlattenLods);
+            var go = ObjectCloner.Clone(template, center, Quaternion.Euler(0f, yaw, 0f), _parent, $"{piece} {center.x:0},{center.z:0}", PrepareCopy);
             Placed.Add((piece, center, yaw));
             return go;
+        }
+
+        /// <summary>Flat pieces only, and none of the guard rails some bends carry (they stand by cliffs).</summary>
+        private static void PrepareCopy(GameObject go)
+        {
+            ObjectCloner.FlattenLods(go);
+            foreach (var t in go.GetComponentsInChildren<Transform>(true).Where(t => t != null && t.name.StartsWith("Road safety barrier")).ToArray())
+                t.gameObject.SetActive(false);
         }
 
         /// <summary>Straights from <paramref name="from"/> to <paramref name="to"/> (piece centres, 10 m apart, along x or z).</summary>

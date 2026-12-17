@@ -54,44 +54,65 @@ namespace MapPlus.Dev
             if (SunsetShores.Root == null)
                 yield break;
 
-            // Land: solid ground at road level inland, sand going into the water at the beach
-            foreach (var (x, z, expect, name) in new[]
+            // Land: solid ground at road level inland, sand going into the water at the beach, water in the channel
+            var northBeach = Layout.BeachPoint(0.42f, 6f);
+            var eastBeach = Layout.BeachPoint(0.75f, 6f);
+            foreach (var (x, z, low, high, name) in new[]
                      {
-                         (60f, 125f, Layout.GroundY, "inland"), (20f, 150f, Layout.GroundY, "west"), (150f, 137f, Layout.GroundY, "estate"),
-                         (80f, 185f, -4.5f, "beach"), (5f, 140f, -3f, "ramp"),
+                         (79f, 131f, Layout.GroundY - 0.3f, Layout.GroundY + 0.6f, "park"), (54.5f, 192f, Layout.GroundY - 0.3f, Layout.GroundY + 0.6f, "north"),
+                         (northBeach.x, northBeach.z, Layout.WaterY, Layout.GroundY - 1f, "north_beach"), (eastBeach.x, eastBeach.z, Layout.WaterY, Layout.GroundY - 1f, "east_beach"),
+                         (8f, 142f, -30f, -5f, "channel_is_water"),
                      })
             {
                 var hit = Physics.Raycast(new Vector3(x, 60f, z), Vector3.down, out var rh, 120f, ~0, QueryTriggerInteraction.Ignore);
-                sb.AppendLine($"ground {name} ({x},{z}): {(hit ? $"{rh.point.y:0.00} on {rh.collider.name}" : "miss")}");
-                ctx.Check($"land.{name}", hit && rh.point.y > expect - 1.5f && rh.point.y < Layout.GroundY + 0.6f, hit ? $"{rh.point.y:0.00} on {rh.collider.name}" : "miss");
+                sb.AppendLine($"ground {name} ({x:0.0},{z:0.0}): {(hit ? $"{rh.point.y:0.00} on {rh.collider.name}" : "miss")}");
+                ctx.Check($"land.{name}", hit ? rh.point.y > low && rh.point.y < high : name.EndsWith("water"), hit ? $"{rh.point.y:0.00} on {rh.collider.name}" : "miss");
             }
 
-            // Roads, houses and doors
-            ctx.Check("roads.pieces", SunsetShores.Roads.Placed.Count >= 18, $"{SunsetShores.Roads.Placed.Count} pieces");
+            // Roads
+            ctx.Check("roads.pieces", SunsetShores.Roads.Placed.Count >= 22, $"{SunsetShores.Roads.Placed.Count} pieces");
+            ctx.Check("roads.bends", SunsetShores.Roads.Placed.Count(p => p.Kind == RoadBuilder.Piece.Bend) == 3, $"{SunsetShores.Roads.Placed.Count(p => p.Kind == RoadBuilder.Piece.Bend)}");
             var roadRoot = SunsetShores.Root.transform.Find("Roads");
             for (var i = 0; i < roadRoot.childCount; i++)
             {
                 var piece = roadRoot.GetChild(i);
                 var renderers = piece.GetComponentsInChildren<Renderer>(true);
-                sb.AppendLine($"road '{piece.name}' active {piece.gameObject.activeInHierarchy} at {piece.position} yaw {piece.eulerAngles.y:0}: {renderers.Length} renderers, {renderers.Count(r => r.enabled && r.gameObject.activeInHierarchy)} on, {renderers.Count(r => r.isPartOfStaticBatch)} batched; comps [{string.Join(",", piece.GetComponents<Component>().Select(c => c.GetIl2CppType().Name))}]");
-                if (i < 3)
-                    foreach (var r in renderers.Take(8))
-                        sb.AppendLine($"    {r.name} enabled {r.enabled} active {r.gameObject.activeInHierarchy} batched {r.isPartOfStaticBatch} root {r.staticBatchRootTransform?.name} bounds {r.bounds.center} {r.bounds.size} mesh {r.GetComponent<MeshFilter>()?.sharedMesh?.name}");
+                sb.AppendLine($"road '{piece.name}' at {piece.position} yaw {piece.eulerAngles.y:0}: {renderers.Length} renderers, {renderers.Count(r => r.enabled && r.gameObject.activeInHierarchy)} on");
             }
-            ctx.Check("houses.count", SunsetShores.Houses.Count == 10, $"{SunsetShores.Houses.Count}");
-            foreach (var house in SunsetShores.Houses)
+
+            // Houses: the game's own, each a building with its door, none on top of another or on a road
+            ctx.Check("houses.count", SunsetShores.Houses.Count == Town.Lots.Length, $"{SunsetShores.Houses.Count} of {Town.Lots.Length}");
+            foreach (var h in HouseCopier.Houses)
             {
-                var doors = house.Doors?.Length ?? 0;
-                sb.AppendLine($"house '{house.BuildingName}' at {house.transform.position} doors {doors} guid {house.GUID}");
-                ctx.Check($"house.{house.BuildingName}.door", doors == 1 && house.Doors[0].Building == house, $"{doors} doors");
+                var doors = h.Building.Doors?.Length ?? 0;
+                sb.AppendLine($"house '{h.Lot.Name}' ({h.Lot.Template.Substring(h.Lot.Template.LastIndexOf('/') + 1)}) centre {h.Center} size {h.Size} yaw {h.Yaw:0} door {h.Door} doors {doors}");
+                ctx.Check($"house.{h.Lot.Name}.door", doors >= 1 && h.Building.Doors[0].Building == h.Building, $"{doors} doors, door at {h.Door}");
+                foreach (var other in HouseCopier.Houses.Where(o => o != h && string.CompareOrdinal(o.Lot.Name, h.Lot.Name) > 0))
+                    if (Overlap(h.Center, h.Size, h.Yaw, other.Center, other.Size, other.Yaw, 0.3f))
+                        ctx.Check($"house.{h.Lot.Name}.clear_of.{other.Lot.Name}", false, "footprints overlap");
             }
-            var gas = SunsetShores.Root.transform.Find("Gas-Mart (Sunset Shores)");
-            ctx.Check("gasmart.placed", gas != null);
+
+            // The Shore Stop, its ATM, the Estate, the beach
+            ctx.Check("shorestop.built", ShoreStop.Root != null && ShoreStop.Root.transform.childCount >= 8, $"{ShoreStop.Root?.transform.childCount} parts");
+            ctx.Check("shorestop.atm", ShoreStop.Atm != null, ShoreStop.Atm != null ? ShoreStop.Atm.transform.position.ToString() : "missing");
+            for (var i = 0; ShoreStop.Root != null && i < ShoreStop.Root.transform.childCount; i++)
+            {
+                var part = ShoreStop.Root.transform.GetChild(i);
+                var rs = part.GetComponentsInChildren<Renderer>(true);
+                var b = rs.Length > 0 ? rs[0].bounds : new Bounds(part.position, Vector3.zero);
+                foreach (var r in rs)
+                    b.Encapsulate(r.bounds);
+                sb.AppendLine($"shore stop part '{part.name}' at {part.position} rot {part.eulerAngles.y:0} scale {part.lossyScale.x:0.00}: {rs.Length} renderers, bounds {b.center} size {b.size}, batched {rs.Count(r => r.isPartOfStaticBatch)}");
+            }
+            ctx.Check("estate.parking", Estate.Root != null && Estate.ParkingSpots.Count == 6, $"{Estate.ParkingSpots.Count} spaces");
+            ctx.Check("beach.palms", Palms.Planted.Count >= 35, $"{Palms.Planted.Count} palms");
+            ctx.Check("beach.props", BeachProps.Count >= 25, $"{BeachProps.Count}");
+
             // Region: registered as the 7th region, found by position, locked below Kingpin I, cartel influence tracked
             var map = Il2CppScheduleOne.Map.Map.Instance;
             var data = map.GetRegionData(RegionRegistration.RegionId);
             ctx.Check("region.registered", data != null && map.Regions.Length == 7, $"{map.Regions.Length} regions, name '{data?.Name}', rank {data?.RankRequirement.ToString()}");
-            foreach (var (x, z, inside) in new[] { (80f, 150f, true), (28f, 122f, true), (150f, 185f, true), (40f, 60f, false), (128f, 114f, false) })
+            foreach (var (x, z, inside) in new[] { (80f, 156f, true), (60f, 195f, true), (130f, 168f, true), (66f, 128f, true), (40f, 60f, false), (128f, 114f, false) })
             {
                 var region = map.GetRegionFromPosition(new Vector3(x, 0f, z));
                 ctx.Check($"region.at_{x}_{z}", (region == RegionRegistration.RegionId) == inside, region.ToString());
@@ -103,7 +124,11 @@ namespace MapPlus.Dev
 
             // Navmesh: the land is walkable, and Downtown connects to the beach through the wharf link
             ctx.Check("nav.agent_types", RegionNavMesh.AgentTypes == UnityEngine.AI.NavMesh.GetSettingsCount(), $"{RegionNavMesh.AgentTypes}");
-            foreach (var (p, name) in new[] { (new Vector3(31f, 0f, 141f), "shore_drive"), (new Vector3(62f, -2.6f, 178f), "beach"), (new Vector3(51.5f, 0f, 120f), "sunset_drive"), (new Vector3(58f, 0f, 148f), "house_front") })
+            foreach (var (p, name) in new[]
+                     {
+                         (new Vector3(Town.WestX, 0f, 120f), "sunset_drive"), (new Vector3(81.5f, 0f, Town.NorthZ), "shore_drive_north"), (new Vector3(62f, 0f, 150f), "forecourt"),
+                         (new Vector3(72f, 0.1f, 156f), "inside_shore_stop"), (northBeach, "north_beach"), (new Vector3(70f, 0f, 180f), "estate_court"),
+                     })
             {
                 var ok = UnityEngine.AI.NavMesh.SamplePosition(p, out var hit, 1.5f, UnityEngine.AI.NavMesh.AllAreas);
                 ctx.Check($"nav.walkable.{name}", ok, ok ? hit.position.ToString() : "no navmesh");
@@ -115,15 +140,20 @@ namespace MapPlus.Dev
                 sb.AppendLine($"link {from} -> {to}: game end {(a ? ha.position.ToString() : "none")}, region end {(b ? hb.position.ToString() : "none")}");
             }
             var path = new UnityEngine.AI.NavMeshPath();
-            var found = PathBetween(new Vector3(51.5f, 0f, 84f), new Vector3(62f, -2.6f, 178f), path, sb);
+            var found = PathBetween(new Vector3(51.5f, 0f, 84f), northBeach, path, sb);
             ctx.Check("nav.path_downtown_to_beach", found && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete, $"{path.status}, {path.corners.Length} corners");
-            var pathWest = new UnityEngine.AI.NavMeshPath();
-            var foundWest = PathBetween(new Vector3(-25f, -4f, 128f), new Vector3(8.5f, 0f, 155f), pathWest, sb);
-            var westEnd = pathWest.corners.Length > 0 ? pathWest.corners[pathWest.corners.Length - 1] : Vector3.zero;
-            ctx.Check("nav.path_northtown_to_shore_drive", foundWest && (westEnd - new Vector3(8.5f, 0f, 155f)).magnitude < 1.5f, $"{pathWest.status}, {pathWest.corners.Length} corners, ends at {westEnd}");
+            foreach (var h in HouseCopier.Houses)
+            {
+                var toDoor = new UnityEngine.AI.NavMeshPath();
+                var reached = PathBetween(new Vector3(Town.WestX, 0f, 120f), h.Lot.Walk, toDoor, sb);
+                var end = toDoor.corners.Length > 0 ? toDoor.corners[toDoor.corners.Length - 1] : Vector3.zero;
+                ctx.Check($"nav.path_to.{h.Lot.Name}", reached && (end - h.Lot.Walk).magnitude < 2.5f, $"{toDoor.status}, ends {end}");
+            }
 
             // Deal locations belong to the region
             ctx.Check("deals.region", data != null && data.RegionDeliveryLocations.Length == DealSpots.Spots.Length, $"{data?.RegionDeliveryLocations.Length}");
+            foreach (var spot in DealSpots.Spots)
+                ctx.Check($"deals.inside.{spot.Name}", map.GetRegionFromPosition(spot.StandPoint) == RegionRegistration.RegionId, map.GetRegionFromPosition(spot.StandPoint).ToString());
 
             // Phone map
             var app = Il2CppScheduleOne.UI.Phone.Map.MapApp.Instance;
@@ -137,24 +167,55 @@ namespace MapPlus.Dev
             ctx.WriteFile("world.txt", sb.ToString());
             yield return new WaitForSeconds(2f);
 
+            var tower = Layout.BeachPoint(0.6f, 6f);
+            var westBeach = Layout.BeachPoint(0.16f, 4f);
             var shots = new (Vector3 From, Vector3 To, string Name)[]
             {
-                (new Vector3(80f, 70f, 70f), new Vector3(95f, -1f, 160f), "region_overview"),
-                (new Vector3(95f, 120f, 150f), new Vector3(95.5f, -1f, 151f), "region_topdown"),
-                (new Vector3(30f, 12f, 128f), new Vector3(55f, 3f, 155f), "houses_west"),
-                (new Vector3(110f, 10f, 128f), new Vector3(90f, 3f, 155f), "houses_middle"),
-                (new Vector3(60f, 9f, 205f), new Vector3(60f, 2f, 160f), "houses_from_beach"),
-                (new Vector3(150f, 14f, 205f), new Vector3(166f, 5f, 165f), "estate_from_beach"),
-                (new Vector3(150f, 10f, 125f), new Vector3(166f, 4f, 155f), "estate_front"),
-                (new Vector3(51.5f, 2.5f, 96f), new Vector3(51.5f, 0.5f, 140f), "sunset_drive"),
-                (new Vector3(52f, 4f, 172f), new Vector3(62f, 1f, 181f), "lifeguard_tower"),
-                (new Vector3(14f, 3f, 150f), new Vector3(8.5f, -1f, 170f), "beach_steps"),
-                (new Vector3(24f, 2f, 141f), new Vector3(90f, 0.5f, 141f), "shore_drive"),
-                (new Vector3(82f, 8f, 100f), new Vector3(68f, 2f, 116f), "gasmart"),
-                (new Vector3(54f, 2.2f, 141f), new Vector3(62f, 1.6f, 152f), "door_close"),
+                (new Vector3(118f, 85f, 70f), new Vector3(85f, -1f, 165f), "region_overview"),
+                (new Vector3(85f, 150f, 162f), new Vector3(85.5f, -1f, 163f), "region_topdown"),
+                (new Vector3(35f, 28f, 62f), new Vector3(82f, 0f, 165f), "from_downtown"),
+                (new Vector3(47f, 4f, 139f), new Vector3(76f, 2f, 157f), "shore_stop_front"),
+                (new Vector3(90f, 4f, 136.8f), new Vector3(96f, 2f, 156f), "shore_stop_docks"),
+                (new Vector3(95f, 4.5f, 177f), new Vector3(94f, 3.5f, 163f), "shore_stop_north"),
+                (new Vector3(71.2f, 1.7f, 156f), new Vector3(82f, 1.2f, 154f), "shore_stop_inside"),
+                (new Vector3(86f, 1.7f, 158f), new Vector3(100f, 1.4f, 160f), "hardware_inside"),
+                (new Vector3(81f, 6f, 165.5f), new Vector3(81f, 6.5f, 194f), "estate_front"),
+                (new Vector3(70f, 7f, 174f), new Vector3(68f, 0f, 183f), "estate_parking"),
+                (new Vector3(84f, 9f, 236f), new Vector3(81f, 4f, 200f), "estate_from_beach"),
+                (new Vector3(62f, 6f, 152f), new Vector3(38f, 3f, 152f), "houses_west"),
+                (new Vector3(108.8f, 6f, 158f), new Vector3(124f, 3f, 160f), "houses_east"),
+                (new Vector3(69f, 5f, 108f), new Vector3(80f, 1.5f, 120f), "park"),
+                (new Vector3(72f, 5f, 186f), new Vector3(120f, 3f, 192f), "houses_north_east"),
+                (new Vector3(westBeach.x + 6f, westBeach.y + 2.5f, westBeach.z - 10f), new Vector3(westBeach.x - 2f, westBeach.y, westBeach.z + 18f), "beach_west"),
+                (new Vector3(tower.x - 8f, tower.y + 3f, tower.z - 10f), tower + Vector3.up * 2f, "lifeguard_tower"),
+                (new Vector3(northBeach.x - 14f, northBeach.y + 2f, northBeach.z - 2f), new Vector3(northBeach.x + 10f, northBeach.y, northBeach.z + 2f), "beach_north"),
+                (new Vector3(Town.WestX, 2.5f, 96f), new Vector3(Town.WestX, 0.5f, 140f), "sunset_drive"),
             };
             foreach (var shot in shots)
                 yield return BayProbe.Shot(ctx, shot.From, shot.To, shot.Name);
+        }
+
+        /// <summary>Whether two rotated rectangles overlap (by more than <paramref name="slack"/> metres), by their corners.</summary>
+        private static bool Overlap(Vector2 ca, Vector2 sa, float ya, Vector2 cb, Vector2 sb, float yb, float slack)
+        {
+            bool Inside(Vector2 p, Vector2 c, Vector2 s, float yaw)
+            {
+                var rad = -yaw * Mathf.Deg2Rad;
+                var d = p - c;
+                var lx = d.x * Mathf.Cos(rad) + d.y * Mathf.Sin(rad);
+                var lz = -d.x * Mathf.Sin(rad) + d.y * Mathf.Cos(rad);
+                return Mathf.Abs(lx) < s.x / 2f - slack && Mathf.Abs(lz) < s.y / 2f - slack;
+            }
+            Vector2[] Corners(Vector2 c, Vector2 s, float yaw)
+            {
+                var r = Quaternion.Euler(0f, yaw, 0f);
+                return new[] { (-1f, -1f), (1f, -1f), (1f, 1f), (-1f, 1f), (0f, 0f) }.Select(k =>
+                {
+                    var v = r * new Vector3(k.Item1 * s.x / 2f, 0f, k.Item2 * s.y / 2f);
+                    return c + new Vector2(v.x, v.z);
+                }).ToArray();
+            }
+            return Corners(ca, sa, ya).Any(p => Inside(p, cb, sb, yb)) || Corners(cb, sb, yb).Any(p => Inside(p, ca, sa, ya));
         }
     }
 }

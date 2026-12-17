@@ -23,18 +23,26 @@ namespace MapPlus.World
         private static Transform _staging;
 
         /// <param name="beforeWake">Runs on the copy while it is still inactive (to strip parts before they wake up).</param>
-        public static GameObject Clone(GameObject original, Vector3 position, Quaternion rotation, Transform parent, string name = null, Action<GameObject> beforeWake = null)
+        /// <param name="scale">Scales the copy (1 keeps the original size).</param>
+        /// <param name="keep">Networked components to keep (made local-only by the caller), such as an ATM.</param>
+        public static GameObject Clone(GameObject original, Vector3 position, Quaternion rotation, Transform parent, string name = null, Action<GameObject> beforeWake = null, float scale = 1f, Func<Component, bool> keep = null)
         {
             var staging = Staging();
             var clone = Object.Instantiate(original, original.transform.position, original.transform.rotation, staging);
             clone.name = name ?? original.name + " (MapPlus)";
-            StripNetworked(clone);
+            StripNetworked(clone, keep);
 
             var originalPose = original.transform.localToWorldMatrix;
             clone.transform.SetPositionAndRotation(position, rotation);
-            var copyPose = Matrix4x4.TRS(position, rotation, original.transform.lossyScale);
+            if (scale != 1f)
+                clone.transform.localScale = original.transform.localScale * scale;
+            var copyPose = Matrix4x4.TRS(position, rotation, original.transform.lossyScale * scale);
             var delta = copyPose * originalPose.inverse;
 
+            // A batch root is the copy's pose times the original's inverse: a turn, a move and the copy's scale (always
+            // even). Roots live under the copy so they go with it, unless the copy is scaled unevenly (from an unevenly
+            // scaled original): a child turned differently from such a parent would be skewed, so they go beside it.
+            var rootOwner = IsEven(clone.transform.lossyScale) ? clone.transform : parent != null ? parent : staging;
             Transform defaultRoot = null;
             var composedRoots = new Dictionary<IntPtr, Transform>();
             foreach (var renderer in clone.GetComponentsInChildren<Renderer>(true))
@@ -45,12 +53,12 @@ namespace MapPlus.World
                 Transform root;
                 if (oldRoot == null)
                 {
-                    defaultRoot ??= MakeRoot(clone.transform, delta, "BatchRoot");
+                    defaultRoot ??= MakeRoot(rootOwner, delta, "BatchRoot " + clone.name);
                     root = defaultRoot;
                 }
                 else if (!composedRoots.TryGetValue(oldRoot.Pointer, out root))
                 {
-                    root = MakeRoot(clone.transform, delta * oldRoot.localToWorldMatrix, "BatchRoot " + oldRoot.name);
+                    root = MakeRoot(rootOwner, delta * oldRoot.localToWorldMatrix, "BatchRoot " + oldRoot.name);
                     composedRoots[oldRoot.Pointer] = root;
                 }
                 renderer.staticBatchRootTransform = root;
@@ -61,11 +69,63 @@ namespace MapPlus.World
             return clone;
         }
 
+        /// <summary>
+        /// Copies one of a group of the game's objects that belong together (a canopy, its supports and pumps),
+        /// moving the whole group: <paramref name="pivotFrom"/> goes to <paramref name="pivotTo"/> and the group turns
+        /// by <paramref name="turn"/> degrees about it, so every part keeps its place relative to the others.
+        /// </summary>
+        public static GameObject CloneMoved(GameObject original, Vector3 pivotFrom, Vector3 pivotTo, float turn, Transform parent, string name = null, Action<GameObject> beforeWake = null, float scale = 1f)
+        {
+            var r = Quaternion.Euler(0f, turn, 0f);
+            var position = pivotTo + r * (original.transform.position - pivotFrom) * scale;
+            return Clone(original, position, r * original.transform.rotation, parent, name, beforeWake, scale);
+        }
+
+        // Props the player can pick up or open: they carry baked GUIDs and save data, so copies of them go entirely
+        private static readonly HashSet<string> GameplayObjects = new()
+        {
+            "SceneDraggable", "StorageEntity", "StorageEntityInteractable", "StorageEntityVisualizer", "PhysicsDamageable",
+        };
+
+        // Components that register themselves by a baked GUID or as a place in the game (parking, docks, buildings)
+        private static readonly HashSet<string> GameplayComponents = new()
+        {
+            "ParkingLot", "ParkingSpot", "VehicleDetector", "DeliveryLocation", "POI", "NPCEnterableBuilding", "LoadingDock",
+            "Property", "Business", "PropertyContentsContainer", "ContentsActivator",
+        };
+
+        /// <summary>
+        /// Before a copy wakes: removes what would make it a second copy of a game object in the save or the
+        /// world's registries (anything with a baked GUID, pick-up props, parking lots and buildings).
+        /// <paramref name="keepTypes"/> are left for the caller to give new identities.
+        /// </summary>
+        public static void StripGameplay(GameObject copy, params string[] keepTypes)
+        {
+            foreach (var c in copy.GetComponentsInChildren<Component>(true).ToArray())
+            {
+                if (c == null || c is Transform)
+                    continue;
+                var type = c.GetIl2CppType();
+                var name = type.Name;
+                if (keepTypes.Contains(name))
+                    continue;
+                if (GameplayObjects.Contains(name))
+                {
+                    if (c.gameObject != copy)
+                        Object.DestroyImmediate(c.gameObject);
+                    continue;
+                }
+                if (GameplayComponents.Contains(name) || type.GetField("BakedGUID") != null)
+                    Object.DestroyImmediate(c);
+            }
+        }
+
         /// <summary>Removes networked components (they must not be duplicated) and anything they depend on.</summary>
-        public static void StripNetworked(GameObject go)
+        public static void StripNetworked(GameObject go, Func<Component, bool> keep = null)
         {
             foreach (var behaviour in go.GetComponentsInChildren<NetworkBehaviour>(true).ToArray())
-                Object.DestroyImmediate(behaviour);
+                if (keep == null || !keep(behaviour))
+                    Object.DestroyImmediate(behaviour);
             foreach (var observer in go.GetComponentsInChildren<Component>(true).Where(c => c != null && c.GetIl2CppType().Name == "NetworkObserver").ToArray())
                 Object.DestroyImmediate(observer);
             foreach (var networkObject in go.GetComponentsInChildren<NetworkObject>(true).ToArray())
@@ -97,9 +157,14 @@ namespace MapPlus.World
             var root = new GameObject(name).transform;
             root.SetParent(owner, false);
             root.SetPositionAndRotation(pose.GetColumn(3), pose.rotation);
-            root.localScale = Vector3.one;
+            // the pose's scale (even), relative to the owner's
+            var s = new Vector3(pose.m00, pose.m10, pose.m20).magnitude;
+            var ownerScale = owner.lossyScale.x;
+            root.localScale = Vector3.one * (Math.Abs(ownerScale) > 1e-5f ? s / ownerScale : s);
             return root;
         }
+
+        private static bool IsEven(Vector3 s) => Math.Abs(s.x - s.y) < 1e-3f * Math.Abs(s.x) && Math.Abs(s.x - s.z) < 1e-3f * Math.Abs(s.x);
 
         /// <summary>An inactive parent: anything made under it does not run Awake until it is moved out.</summary>
         public static Transform StagingRoot => Staging();

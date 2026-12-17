@@ -28,7 +28,7 @@ namespace MapPlus.Dev
                 .GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First().Npc);
             var spot = new Vector3(47f, 0.1f, 139f);
             var written = 0;
-            foreach (var (specId, fileName) in Residents.All.Select(s => (s.Id, s.Id.Replace("mapplus_", ""))).Append((GasMartClerk.NpcId, "marisol_reyes")))
+            foreach (var (specId, fileName) in Residents.All.Select(s => (s.Id, s.Id.Replace("mapplus_", ""))).Append((GasMartClerk.NpcId, "marisol_reyes")).Append((HardwareClerk.NpcId, "wade_pruitt")))
             {
                 if (!npcs.TryGetValue(specId, out var npc) || npc.Avatar == null)
                     continue;
@@ -68,7 +68,7 @@ namespace MapPlus.Dev
                 npc.Movement.Warp(spec != null ? SunsetShoresResident.HomeDoorFor(spec) : GasMartClerk.Counter);
                 npc.GetComponentInChildren<NPCScheduleManager>(true)?.EnableSchedule();
             }
-            ctx.Check("portraits.written", written == Residents.All.Length + 1, $"{written} portraits in {dir}");
+            ctx.Check("portraits.written", written == Residents.All.Length + 2, $"{written} portraits in {dir}");
         }
 
         private static string SafeId(NPC npc)

@@ -24,12 +24,12 @@ namespace MapPlus.Region
 
         public static readonly Spot[] Spots =
         {
-            new() { Name = "Sunset Shores lifeguard tower", Description = "by the lifeguard tower on Sunset Shores beach", StandPoint = new Vector3(62f, -2.6f, 178.5f) },
-            new() { Name = "Behind the Sunset Shores Gas-Mart", Description = "behind the Gas-Mart in Sunset Shores", StandPoint = new Vector3(13f, -0.05f, 122f) },
-            new() { Name = "Shore Drive turnaround", Description = "at the turnaround at the end of Shore Drive", StandPoint = new Vector3(10f, 0.05f, 141f) },
-            new() { Name = "Sunset Shores beach steps", Description = "at the bottom of the beach steps in Sunset Shores", StandPoint = new Vector3(7f, -2.4f, 172f) },
-            new() { Name = "Sunset Drive park", Description = "in the little park on Sunset Drive", StandPoint = new Vector3(76f, -0.05f, 120f) },
-            new() { Name = "Shore Drive Estate gate", Description = "outside the gate of the Shore Drive Estate", StandPoint = new Vector3(160f, 0.05f, 136.5f) },
+            new() { Name = "Sunset Shores lifeguard tower", Description = "by the lifeguard tower on Sunset Shores beach", StandPoint = Layout.BeachPoint(0.585f, 6f) },
+            new() { Name = "Shore Stop loading docks", Description = "by the loading docks at the Shore Stop", StandPoint = new Vector3(Town.DockApron.center.x, Layout.GroundY + 0.05f, Town.DockApron.yMin + 1.5f) },
+            new() { Name = "Sunset Shores boardwalk", Description = "at the top of the boardwalk by the Shore Drive Estate", StandPoint = new Vector3(Town.WestX + 1f, Layout.GroundY + 0.05f, Town.NorthZ + Town.RoadHalf + 2f) },
+            new() { Name = "Sunset Shores north beach", Description = "on the north beach below the Shore Drive Estate", StandPoint = Layout.BeachPoint(0.36f, 7f) },
+            new() { Name = "Sunset Drive park", Description = "in the little park on Sunset Drive", StandPoint = new Vector3(80f, Layout.GroundY, 129.5f) },
+            new() { Name = "Shore Drive Estate gate", Description = "outside the gate of the Shore Drive Estate", StandPoint = new Vector3(Town.EstateCourt.xMax + 1.5f, Layout.GroundY + 0.05f, Town.NorthZ + Town.RoadHalf + 1f) },
         };
 
         public static readonly List<DeliveryLocation> Locations = new();

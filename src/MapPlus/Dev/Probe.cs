@@ -47,6 +47,8 @@ namespace MapPlus.Dev
             if (ctx.Suite.Contains("land")) yield return Step(ctx, "land", LandProbe.Run(ctx));
             if (ctx.Suite.Contains("avatars")) yield return Step(ctx, "avatars", AvatarProbe.Run(ctx));
             if (ctx.Suite.Contains("portraits")) yield return Step(ctx, "portraits", PortraitProbe.Run(ctx));
+            if (ctx.Suite.Contains("kit2")) yield return Step(ctx, "kit2", KitProbe.Run2(ctx));
+            else if (ctx.Suite.Contains("kit")) yield return Step(ctx, "kit", KitProbe.Run(ctx));
         }
 
         /// <summary>Runs a probe section; an exception ends only that section and is recorded.</summary>

@@ -30,14 +30,13 @@ namespace MapPlus.Region
         public const float DefaultInfluence = 0.6f;
 
         /// <summary>
-        /// The region's bounds (x, z). They fill the gap between Northtown's east edge, Downtown's and Uptown's north
-        /// edges (the game's own polygons, which win where they overlap since they come first) and the bay.
+        /// The region's bounds (x, z). They take in the peninsula north of Downtown's and Uptown's north edges (the
+        /// game's own polygons, which win where they overlap since they come first), out to the channel off Northtown.
         /// </summary>
         public static readonly Vector2[] Bounds =
         {
             new(6.8f, 113.2f), new(26.4f, 113.2f), new(27f, 112.5f), new(96.2f, 128.1f), new(161.4f, 134.3f),
-            new(178f, 137f), new(200f, 148f), new(216f, 156f), new(216f, 214f), new(-14f, 214f), new(-14f, 181f),
-            new(-0.1f, 180f),
+            new(166f, 141f), new(166f, 240f), new(4f, 240f), new(4f, 181f), new(-0.1f, 180f),
         };
 
         public static MapRegionData Data { get; private set; }

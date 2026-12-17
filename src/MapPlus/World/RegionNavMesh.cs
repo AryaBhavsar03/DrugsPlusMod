@@ -16,17 +16,15 @@ namespace MapPlus.World
     /// </summary>
     internal static class RegionNavMesh
     {
-        private static readonly Bounds Area = new(new Vector3(101f, 4f, 159.5f), new Vector3(226f, 28f, 109f)); // x -12..214, z 105..214
+        private static readonly Bounds Area = new(new Vector3(85f, 4f, 165f), new Vector3(150f, 30f, 130f)); // x 10..160, z 100..230
         private static readonly List<NavMeshDataInstance> Instances = new();
         private static readonly List<NavMeshLinkInstance> Links = new();
 
         /// <summary>Where the region's navmesh meets the game's: (game side, region side, width).</summary>
         public static readonly (Vector3 From, Vector3 To, float Width)[] Connections =
         {
-            (new Vector3(SunsetShores.SunsetDriveX, 0.05f, 93.5f), new Vector3(SunsetShores.SunsetDriveX, 0.05f, 108f), 6f),
-            (new Vector3(86f, 0.05f, 108f), new Vector3(93f, 0.05f, 119f), 4f),
-            (new Vector3(-6f, -4f, 126f), new Vector3(4f, -1.2f, 126f), 6f),
-            (new Vector3(-8f, -4f, 140f), new Vector3(2f, -1.6f, 140f), 6f),
+            // Sunset Drive across the wharf
+            (new Vector3(Town.WestX, 0.05f, 93.5f), new Vector3(Town.WestX, 0.05f, 108f), 6f),
         };
 
         public static int AgentTypes => Instances.Count;

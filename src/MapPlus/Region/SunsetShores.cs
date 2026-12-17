@@ -3,62 +3,21 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
-using Il2CppInterop.Runtime.InteropTypes.Arrays;
-using Il2CppScheduleOne.Doors;
 using Il2CppScheduleOne.Map;
 using MapPlus.World;
 using MelonLoader;
 using UnityEngine;
-using Object = UnityEngine.Object;
 
 namespace MapPlus.Region
 {
     /// <summary>
-    /// Builds Sunset Shores into the loaded Main scene: the land, the roads (Sunset Drive from the Downtown waterfront,
-    /// Shore Drive along the beach), the ten houses, the Gas-Mart and the opening in the wharf railing.
+    /// Builds Sunset Shores into the loaded Main scene: the peninsula, Sunset Drive and the Shore Drive loop, the
+    /// ten beach houses, the Shore Stop (Gas-Mart and Handy Hank's), the Shore Drive Estate, the beach, the deal
+    /// spots and the navmesh. See <see cref="Layout"/> for the land and <see cref="Town"/> for where things stand.
     /// </summary>
     internal static class SunsetShores
     {
         public const string RootName = "MapPlus Sunset Shores";
-
-        /// <summary>Shore Drive runs east-west along the backs of the beach lots.</summary>
-        public const float ShoreDriveZ = 141f;
-        /// <summary>Sunset Drive runs north from the Downtown waterfront road (z 91) to Shore Drive.</summary>
-        public const float SunsetDriveX = 51.5f;
-        public const float DowntownRoadZ = 91f;
-        /// <summary>Road surface height (the Downtown roads are at 0).</summary>
-        public const float RoadY = 0f;
-        /// <summary>Street edge of the beach lots (Shore Drive's north sidewalk).</summary>
-        public const float LotFrontZ = ShoreDriveZ + 5f;
-
-        public sealed class Lot
-        {
-            public string Name;
-            public HouseDesign.Kind Kind;
-            public float MinX, MaxX;
-            public int Variant;
-            public float CenterX => (MinX + MaxX) / 2f;
-            public float Width => MaxX - MinX;
-        }
-
-        /// <summary>The ten beachfront lots, west to east. House numbers follow Shore Drive.</summary>
-        public static readonly Lot[] Lots =
-        {
-            new() { Name = "1 Shore Drive", Kind = HouseDesign.Kind.Single, MinX = 12f, MaxX = 23f, Variant = 0 },
-            new() { Name = "3 Shore Drive", Kind = HouseDesign.Kind.Couple, MinX = 24f, MaxX = 38f, Variant = 0 },
-            new() { Name = "5 Shore Drive", Kind = HouseDesign.Kind.Single, MinX = 39f, MaxX = 50f, Variant = 1 },
-            new() { Name = "7 Shore Drive", Kind = HouseDesign.Kind.Couple, MinX = 52f, MaxX = 66f, Variant = 1 },
-            new() { Name = "9 Shore Drive", Kind = HouseDesign.Kind.Couple, MinX = 67f, MaxX = 81f, Variant = 2 },
-            new() { Name = "11 Shore Drive", Kind = HouseDesign.Kind.Single, MinX = 82f, MaxX = 93f, Variant = 2 },
-            new() { Name = "13 Shore Drive", Kind = HouseDesign.Kind.Couple, MinX = 94f, MaxX = 108f, Variant = 3 },
-            new() { Name = "15 Shore Drive", Kind = HouseDesign.Kind.Single, MinX = 109f, MaxX = 120f, Variant = 3 },
-            new() { Name = "17 Shore Drive", Kind = HouseDesign.Kind.Couple, MinX = 121f, MaxX = 135f, Variant = 4 },
-            new() { Name = "Shore Drive Estate", Kind = HouseDesign.Kind.Mansion, MinX = 138f, MaxX = 194f, Variant = 0 },
-        };
-
-        /// <summary>The Gas-Mart: west of Sunset Drive, its pumps facing the road (outside Uptown's region bounds).</summary>
-        public static readonly Vector3 GasMartPosition = new(28f, Layout.GroundY, 122f);
-        public const float GasMartYaw = 180f;
 
         public static GameObject Root { get; private set; }
         public static readonly List<NPCEnterableBuilding> Houses = new();
@@ -71,53 +30,107 @@ namespace MapPlus.Region
                 return true;
             var started = Time.realtimeSinceStartup;
             Houses.Clear();
+            Site.Reset();
             Root = new GameObject(RootName);
 
-            var ok = LandBuilder.Build(log);
-            BuildRoads(log);
-            OpenWharf(log);
-            BuildHouses(log);
-            BuildGasMart(log);
-            GasMartShop.Build(log);
-            DealSpots.Build(Root.transform, log);
-            Props.Build(Root.transform);
-            Physics.SyncTransforms();
-            RegionNavMesh.Build(log);
+            var ok = Step(log, "land", () => LandBuilder.Build(log));
+            Step(log, "roads", () => BuildRoads(log));
+            Step(log, "wharf", () => OpenWharf(log));
+            Site.TakeRoads();
+            Site.Take(Expand(Town.Store, 1f));
+            Site.Take(Town.Forecourt);
+            Site.Take(Expand(Town.DockApron, 1f));
+            Site.Take(Rect.MinMaxRect(Town.Estate.xMin - 1f, Town.Estate.yMin - 6f, Town.Estate.xMax + 1f, Town.Estate.yMax + 9f));
+            Site.Take(Town.EstateCourt);
 
-            log.Msg($"Sunset Shores built in {(Time.realtimeSinceStartup - started) * 1000f:0} ms: {Houses.Count} houses, {Roads.Placed.Count} road pieces.");
+            Step(log, "houses", () =>
+            {
+                var parent = new GameObject("Houses").transform;
+                parent.SetParent(Root.transform, false);
+                HouseCopier.Build(parent, log);
+                foreach (var h in HouseCopier.Houses)
+                {
+                    Houses.Add(h.Building);
+                    Site.Take(h.Center, h.Size + new Vector2(2f, 2f), h.Yaw);
+                }
+            });
+            Step(log, "shore stop", () => ShoreStop.Build(Root.transform, log));
+            Step(log, "shops", () => StoreShops.Build(log));
+            Step(log, "estate", () => Estate.Build(Root.transform, log));
+            Step(log, "deal spots", () => DealSpots.Build(Root.transform, log));
+            Physics.SyncTransforms();
+            Step(log, "beach", () => BeachProps.Build(Root.transform, log));
+            Physics.SyncTransforms();
+            Step(log, "navmesh", () => RegionNavMesh.Build(log));
+
+            log.Msg($"Sunset Shores built in {(Time.realtimeSinceStartup - started) * 1000f:0} ms: {Houses.Count} houses, {Roads?.Placed.Count ?? 0} road pieces, {Palms.Planted.Count} palms.");
             return ok;
         }
+
+        /// <summary>Runs one stage; a failure is logged and the rest still gets built.</summary>
+        private static bool Step(MelonLogger.Instance log, string name, Func<bool> body)
+        {
+            try
+            {
+                return body();
+            }
+            catch (Exception e)
+            {
+                log.Error($"Sunset Shores {name}: {e}");
+                return false;
+            }
+        }
+
+        private static void Step(MelonLogger.Instance log, string name, Action body) => Step(log, name, () =>
+        {
+            body();
+            return true;
+        });
 
         public static void Reset()
         {
             RegionNavMesh.Clear();
-            GasMartShop.Reset();
+            StoreShops.Reset();
+            ShoreStop.Reset();
+            Estate.Reset();
+            HouseCopier.Reset();
+            Palms.Reset();
+            Site.Reset();
             Root = null;
             Roads = null;
             Houses.Clear();
         }
 
+        private static Rect Expand(Rect r, float by) => Rect.MinMaxRect(r.xMin - by, r.yMin - by, r.xMax + by, r.yMax + by);
+
         // ------------------------------------------------------------------------------------------ roads
 
+        /// <summary>
+        /// Sunset Drive leaves the Downtown waterfront road northward (a T replaces the game's straight there),
+        /// crosses the wharf and becomes the west side of Shore Drive, a loop round the Shore Stop: a T where the
+        /// loop's south side turns off, bends at the other three corners.
+        /// </summary>
         private static void BuildRoads(MelonLogger.Instance log)
         {
             var parent = new GameObject("Roads").transform;
             parent.SetParent(Root.transform, false);
             Roads = new RoadBuilder(parent, log);
+            const float y = Town.RoadY;
 
-            // Sunset Drive: the Downtown waterfront road gets a T where Sunset Drive leaves it northward. The game's
-            // straight piece there is switched off.
-            foreach (var original in FindRoadPiecesAt(new Vector3(SunsetDriveX, 0f, DowntownRoadZ), 2f))
+            foreach (var original in FindRoadPiecesAt(new Vector3(Town.WestX, 0f, Town.DowntownRoadZ), 2f))
                 original.SetActive(false);
-            Roads.Place(RoadBuilder.Piece.T, new Vector3(SunsetDriveX, 0f, DowntownRoadZ), 180f);
-            Roads.Run(new Vector3(SunsetDriveX, RoadY + 0.02f, DowntownRoadZ + 10f), new Vector3(SunsetDriveX, RoadY, ShoreDriveZ - 10f));
-            Roads.Place(RoadBuilder.Piece.T, new Vector3(SunsetDriveX, RoadY, ShoreDriveZ), 0f);
-
-            // Shore Drive: west from the T to a cap at x 9, east to a cap at x 159 (the estate gate).
-            Roads.Run(new Vector3(SunsetDriveX - 10f, RoadY, ShoreDriveZ), new Vector3(21.5f, RoadY, ShoreDriveZ));
-            Roads.Place(RoadBuilder.Piece.Cap, new Vector3(14f, RoadY, ShoreDriveZ), 270f);
-            Roads.Run(new Vector3(SunsetDriveX + 10f, RoadY, ShoreDriveZ), new Vector3(151.5f, RoadY, ShoreDriveZ));
-            Roads.Place(RoadBuilder.Piece.Cap, new Vector3(159f, RoadY, ShoreDriveZ), 90f);
+            Roads.Place(RoadBuilder.Piece.T, new Vector3(Town.WestX, 0f, Town.DowntownRoadZ), 180f);
+            // across the wharf (just above its deck), then on north
+            Roads.Run(new Vector3(Town.WestX, y + 0.02f, Town.DowntownRoadZ + 10f), new Vector3(Town.WestX, y + 0.02f, Town.DowntownRoadZ + 20f));
+            Roads.Run(new Vector3(Town.WestX, y, Town.DowntownRoadZ + 30f), new Vector3(Town.WestX, y, Town.SouthZ - 10f));
+            Roads.Place(RoadBuilder.Piece.T, new Vector3(Town.WestX, y, Town.SouthZ), 270f);
+            Roads.Run(new Vector3(Town.WestX, y, Town.SouthZ + 10f), new Vector3(Town.WestX, y, Town.NorthZ - 10f));
+            Roads.Place(RoadBuilder.Piece.Bend, new Vector3(Town.WestX, y, Town.NorthZ), 0f);
+            Roads.Run(new Vector3(Town.WestX + 10f, y, Town.NorthZ), new Vector3(Town.EastX - 10f, y, Town.NorthZ));
+            Roads.Place(RoadBuilder.Piece.Bend, new Vector3(Town.EastX, y, Town.NorthZ), 90f);
+            Roads.Run(new Vector3(Town.EastX, y, Town.NorthZ - 10f), new Vector3(Town.EastX, y, Town.SouthZ + 10f));
+            Roads.Place(RoadBuilder.Piece.Bend, new Vector3(Town.EastX, y, Town.SouthZ), 180f);
+            Roads.Run(new Vector3(Town.EastX - 10f, y, Town.SouthZ), new Vector3(Town.WestX + 10f, y, Town.SouthZ));
         }
 
         private static IEnumerable<GameObject> FindRoadPiecesAt(Vector3 center, float tolerance)
@@ -140,7 +153,7 @@ namespace MapPlus.Region
             var pier = GameObject.Find("Map/Hyland Point/Region_Uptown/Pier");
             if (pier == null)
                 return;
-            var corridor = new Bounds(new Vector3(SunsetDriveX, 0f, 99f), new Vector3(11f, 20f, 18f));
+            var corridor = new Bounds(new Vector3(Town.WestX, 0f, 99f), new Vector3(11f, 20f, 18f));
             var hidden = 0;
             foreach (var group in new[] { "Fence", "Road barriers", "Lamps", "Planters", "Seats" })
             {
@@ -164,84 +177,6 @@ namespace MapPlus.Region
                 }
             }
             log.Msg($"Wharf opened for Sunset Drive ({hidden} objects hidden).");
-        }
-
-        // ------------------------------------------------------------------------------------------ houses
-
-        private static void BuildHouses(MelonLogger.Instance log)
-        {
-            var parent = new GameObject("Houses").transform;
-            parent.SetParent(Root.transform, false);
-            var doorTemplate = FindDoorTemplate();
-            if (doorTemplate == null)
-                log.Warning("No door template found; houses get no front doors.");
-
-            foreach (var lot in Lots)
-            {
-                var design = HouseDesign.Build(lot.Kind, lot.Width, lot.Variant);
-                var origin = new Vector3(lot.CenterX, Layout.GroundY, LotFrontZ);
-                var house = design.Boxes.Build(lot.Name, ObjectCloner.StagingRoot, origin, 0f);
-
-                StaticDoor door = null;
-                if (doorTemplate != null)
-                {
-                    var doorPos = house.transform.TransformPoint(design.Door) + new Vector3(0f, 0.1f, -0.02f);
-                    var copy = ObjectCloner.Clone(doorTemplate.gameObject, doorPos, doorTemplate.transform.rotation, house.transform, "Front door");
-                    door = copy.GetComponent<StaticDoor>();
-                }
-
-                var building = house.AddComponent<NPCEnterableBuilding>();
-                building.BuildingName = lot.Name;
-                building.BakedGUID = StableGuid("mapplus:building:" + lot.Name).ToString();
-                if (door != null)
-                {
-                    building.Doors = new Il2CppReferenceArray<StaticDoor>(new[] { door });
-                    door.Building = building;
-                }
-                house.transform.SetParent(parent, true); // wakes it up
-                Houses.Add(building);
-            }
-        }
-
-        /// <summary>The Modern Mansion's glass front door: a modern StaticDoor (knock, enter and exit sounds).</summary>
-        private static StaticDoor FindDoorTemplate()
-        {
-            var mansion = GameObject.Find("Map/Hyland Point/Region_Uptown/Modern mansion");
-            return mansion?.GetComponentsInChildren<StaticDoor>(true).FirstOrDefault(d => d.name.StartsWith("Metal Glass Door"));
-        }
-
-        // ------------------------------------------------------------------------------------------ gas station
-
-        private static void BuildGasMart(MelonLogger.Instance log)
-        {
-            var original = GameObject.Find("Map/Hyland Point/Region_Westville/Slums Gas Station");
-            if (original == null)
-            {
-                log.Warning("Westville Gas-Mart not found; Sunset Shores gets no gas station.");
-                return;
-            }
-            ObjectCloner.Clone(original, GasMartPosition, Quaternion.Euler(0f, GasMartYaw, 0f), Root.transform, "Gas-Mart (Sunset Shores)", StripGasMart);
-        }
-
-        /// <summary>
-        /// Before the copy wakes: it must not be a second "Slums Gas Station" for NPCs, and loose props and storage
-        /// (draggable bottles, drums, pallets, crates) carry baked GUIDs that would clash with the originals.
-        /// Graffiti and grime belong to Westville, not the beach.
-        /// </summary>
-        private static void StripGasMart(GameObject copy)
-        {
-            foreach (var b in copy.GetComponentsInChildren<NPCEnterableBuilding>(true).ToArray())
-                Object.DestroyImmediate(b);
-            var gameplay = new[] { "SceneDraggable", "StorageEntity", "StorageEntityInteractable", "StorageEntityVisualizer", "PhysicsDamageable" };
-            foreach (var t in copy.GetComponentsInChildren<Transform>(true).ToArray())
-            {
-                if (t == null || t == copy.transform)
-                    continue;
-                if (t.GetComponents<Component>().Any(c => c != null && gameplay.Contains(c.GetIl2CppType().Name)))
-                    Object.DestroyImmediate(t.gameObject);
-            }
-            foreach (var t in copy.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("Graffiti") || t.name == "Grime").ToArray())
-                t.gameObject.SetActive(false);
         }
 
         /// <summary>A GUID derived from a name, so a building keeps its identity across loads.</summary>

@@ -125,15 +125,10 @@ namespace MapPlus.Npcs
             base.OnCreated();
         }
 
-        /// <summary>Just outside the resident's front door (the lots and designs are fixed data).</summary>
+        /// <summary>On the resident's front walk (fixed lot data: NPC prefabs are set up before the houses are built).</summary>
         internal static Vector3 HomeDoorFor(ResidentSpec spec) => HomeDoor(spec.Home);
 
-        internal static Vector3 HomeDoor(string home)
-        {
-            var lot = SunsetShores.Lots.First(l => l.Name == home);
-            var design = World.HouseDesign.Build(lot.Kind, lot.Width, lot.Variant);
-            return new Vector3(lot.CenterX + design.Door.x, 0f, SunsetShores.LotFrontZ + design.Door.z - 1.2f);
-        }
+        internal static Vector3 HomeDoor(string home) => Town.Lots.First(l => l.Name == home).Walk;
     }
 
     // One class per resident: S1API creates an NPC per subclass.

@@ -10,8 +10,8 @@ namespace MapPlus.MapArt
     /// </summary>
     internal static class RegionArt
     {
-        private static readonly Vector3 From = new(58f, 34f, 92f);
-        private static readonly Vector3 To = new(96f, 0f, 168f);
+        private static readonly Vector3 From = new(112f, 38f, 104f);
+        private static readonly Vector3 To = new(80f, 0f, 172f);
 
         public static bool Render(MelonLogger.Instance log)
         {

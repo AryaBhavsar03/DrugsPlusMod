@@ -1,18 +1,20 @@
 # MapPlus
 
-Adds to Schedule I's map. First addition: **Sunset Shores**, a beachfront region on new land in the bay north of Downtown and Uptown. Requires **S1API** (ifBars fork, 3.2.5+) for the residents.
+Adds to Schedule I's map. First addition: **Sunset Shores**, a beachfront region on a new peninsula in the bay north of Downtown and Uptown. Requires **S1API** (ifBars fork, 3.2.5+) for the residents.
 
-## Sunset Shores (design, agreed 2026-12-16)
+## Sunset Shores (design, agreed 2026-12-16; reworked 2026-12-17 to the user's sketch)
 
-- **Where:** the bay between Northtown (west), the Downtown wharf (south) and the Uptown cliffs with the Modern Mansion (east). The new land fills the bay's southern part; its north side is a sand beach facing the open bay.
-- **Houses (10):** Malibu-style modern beach houses along Shore Drive, in the game's style.
-  - 5 couple houses (3, 7, 9, 13, 17 Shore Drive): 10 customers.
-  - 4 small houses (1, 5, 11, 15): 3 single customers and the region's **dealer** at 15.
-  - **Shore Drive Estate**, bigger than the game's Modern Mansion (35 x 26 m, 12 m tall): 46 x 22 m, three storeys, 14 m, pool terrace. Empty for now; it could become a buyable property later.
-- **Gas-Mart:** a working shop like the game's two: a copy of the building, its own shop (code `gas_mart_sunset_shores`, the Gas-Mart West stock) and a clerk at the counter, Marisol Reyes.
-- **NPCs:** 13 customers + 1 dealer, all new names and looks (+ the clerk).
+- **Where:** a rounded peninsula that pops out of the bay between the Downtown wharf and the foot of the Uptown cliffs (behind the Modern Mansion), with water on both sides: a narrow channel off Northtown to the west, open bay to the north and east. A sand beach runs all the way round.
+- **Centre:** the **Shore Stop**, a gas station and a hardware store in one building (the Gas-Mart and a Handy Hank's), with four loading docks and one of the game's ATMs inside. Shore Drive loops round it.
+- **North tip:** the **Shore Drive Estate**, a traditional shingle-style beach mansion bigger than the Modern Mansion, with a six-space motor court. Empty for now; meant to become a property the player can buy.
+- **Outskirts:** nine of the game's own clapboard houses (Suburbia and Westville models, each a different one), turned to face the loop with their backs to the beach and repainted in beach pastels. No modern houses.
+  - 5 couple houses (3, 7, 9, 11, 15 Shore Drive): 10 customers.
+  - 3 single houses (1, 5, 13 Shore Drive) and the dealer's cabin (2 Sunset Drive).
+- **Beach:** palms, shells, starfish, dune grass, sand fences, umbrellas, loungers, towels, surfboards, kayaks, driftwood, the game's rocks on the points, boardwalks, a lifeguard tower, a volleyball net, a fire pit. A park with a gazebo by the wharf.
+- **Shops:** "Gas-Mart (Beach)" (code `gas_mart_sunset_shores`, Gas-Mart West stock), clerk Marisol Reyes; "Handy Hank's (Beach)" (code `handy_hanks_sunset_shores`, Hank's Central stock), clerk Wade Pruitt.
+- **NPCs:** 13 customers + 1 dealer, all new names and looks (+ the two clerks).
 - **Region:** the game's 7th region (`EMapRegion` 6), unlocked at **Kingpin I** (one rank after Uptown's Baron I): the final and richest region.
-- **Phone map:** land, beach, roads and buildings drawn onto the game's map image in its palette.
+- **Phone map:** the peninsula, beach, roads and buildings drawn onto the game's map image in its palette.
 
 ## Status
 
@@ -20,44 +22,48 @@ Adds to Schedule I's map. First addition: **Sunset Shores**, a beachfront region
 |---|---|
 | 0. Project set up | **Done** |
 | 1. Measure the game (probes) | **Done** (game facts below) |
-| 2. Land, beach, roads | **Done**: self-test checks ground, roads, player standing on it |
-| 3. Houses, estate, Gas-Mart | **Done**: 10 NPCEnterableBuildings with working doors; Gas-Mart copy; shop opens |
-| 4. Region + phone map + Contacts tab | **Done**: region lookup, lock below Kingpin I, cartel influence, map art, Contacts tab with 14 circles |
-| 5. 13 customers + dealer | **Done**: spawned, configured (spending, standards, properties, connections), dressed, portraits, routines; dealer home resolves |
-| Next | Hands-on playtest (deals, recruiting Rory, routines over a day, unlocking at Kingpin I); Estate as a property? |
+| 2. Land, beach, roads | **Done**: self-test checks ground, beach, the channel being water, roads, player standing on it |
+| 3. Houses, estate, store | **Done** (reworked): 9 copied game houses with doors and no overlaps; Shore Stop with canopy, pumps, signs, shelving, docks, ATM (opens); Estate with 6 parking spaces |
+| 4. Region + phone map + Contacts tab | **Done**: region lookup, lock below Kingpin I, cartel influence, map art, Contacts tab |
+| 5. 13 customers + dealer | **Done**: spawned, configured, dressed, portraits, routines; dealer home resolves; paths to every front door |
+| 6. Rework to the sketch | **Done**: peninsula, loop, Shore Stop, Estate, beach dressing, park |
+| Next | Hands-on playtest (deals, recruiting Rory, routines over a day, unlocking at Kingpin I); Estate as a property (its parking spaces are in place) |
 
-## Layout (world metres; x east, z north) — `Region/Layout.cs`, `Region/SunsetShores.cs`
+## Layout (world metres; x east, z north) — `Region/Layout.cs`, `Region/Town.cs`
 
 | What | Where |
 |---|---|
-| Ground | y -0.05 (the Downtown wharf and roads are at 0); grass ramp from Northtown's waterfront (y -4) at x -7..8 |
-| Beach | dune line z ~166 (west) to 185 (east), 21 m of sand to the waterline (y -6.5) |
-| Sunset Drive | x 51.5, from a new T on the Downtown waterfront road (z 91) across the wharf to Shore Drive |
-| Shore Drive | z 141, x 11.5 (cap) to 161.5 (cap at the Estate gate) |
-| Lots | street edge z 146; 1 (x 12-23), 3 (24-38), 5 (39-50), 7 (52-66), 9 (67-81), 11 (82-93), 13 (94-108), 15 (109-120), 17 (121-135), Estate (138-194) |
-| Gas-Mart | (28, 122), turned 180 so its pumps face Sunset Drive (kept outside Uptown's region polygon) |
-| Region bounds | polygon filling the gap between Northtown's east edge, Downtown's and Uptown's north edges and the bay (the game's polygons come first, so they win where they overlap) |
+| Coast | Catmull-Rom curve through `Layout.CoastPoints`: x 13..156, z 97..225 (waterline); closed through the mainland (no beach there). Northtown's shore is 8-12 m west of it |
+| Ground | y -0.05 (the Downtown wharf and roads are at 0) |
+| Beach | 11.5-22.5 m wide (varies along the coast): a 3.5 m dune bank to y -2.6, then sand to the waterline (y -6.5), then the seabed (y -10) |
+| Sunset Drive | x 51.5, from a new T on the Downtown waterfront road (z 91) across the wharf; it becomes the loop's west side |
+| Shore Drive (loop) | x 51.5..111.5, z 141..171 (centre lines): a T at the south-west, the game's road bends at the other corners |
+| Shore Stop | x 70..103, z 147.6..164.6; Gas-Mart half x 70..87 (front on Sunset Drive across the forecourt and pumps), Handy Hank's half x 87..103 (door on the north side, docks on the south, apron z 146.6..154) |
+| Estate | x 58..104, z 186..205 (house), deck and pool behind to z 211.5; motor court z 176.6..186 with six spaces (x 60.4..77.2) |
+| Houses | west of the loop facing east (1, 3, 5), north-west (7), north-east (9), east facing west (11, 13, 15), the cabin by the park (2 Sunset Drive) |
+| Park | gazebo at (80, 120), picnic tables, path from Sunset Drive |
+| Region bounds | polygon over the peninsula north of Downtown's and Uptown's north edges, out to the channel (the game's polygons come first, so they win where they overlap) |
 
 ## Residents — `Npcs/Residents.cs` (IDs permanent)
 
 | Home | Who | Notes |
 |---|---|---|
-| 1 | Skyler Vance | pro surfer; the region's starting customer |
-| 3 | Brooke & Chad Whitmore | influencer; crypto money |
-| 5 | Naomi Sterling | cosmetic surgeon |
-| 7 | Vanessa & Rafael Delgado | realtor; restaurateur |
-| 9 | Harper & Reid Kensington | yoga teacher; app founder |
-| 11 | Dex Holloway | day trader |
-| 13 | Gloria & Stanley Feldman | retired actress; film producer |
-| 15 | Rory Calloway | **dealer**: $7,500 to sign, 20% cut |
-| 17 | Jade & Tyrell Monroe | fashion designer; music producer |
-| Gas-Mart | Marisol Reyes | clerk (not a customer) |
+| 1 Shore Drive | Skyler Vance | pro surfer; the region's starting customer |
+| 3 Shore Drive | Brooke & Chad Whitmore | influencer; crypto money |
+| 5 Shore Drive | Naomi Sterling | cosmetic surgeon |
+| 7 Shore Drive | Vanessa & Rafael Delgado | realtor; restaurateur |
+| 9 Shore Drive | Harper & Reid Kensington | yoga teacher; app founder |
+| 11 Shore Drive | Gloria & Stanley Feldman | retired actress; film producer |
+| 13 Shore Drive | Dex Holloway | day trader |
+| 15 Shore Drive | Jade & Tyrell Monroe | fashion designer; music producer |
+| 2 Sunset Drive | Rory Calloway | **dealer**: $7,500 to sign, 20% cut |
+| Shore Stop | Marisol Reyes, Wade Pruitt | clerks (not customers) |
 
-Customers spend $1,400–3,600 a week (Uptown: $1,000–2,000), standards Very High (Skyler: High). Each has three preferred effects, drug affinities, an order day and time, connections (couples, neighbours, the dealer) and a day: beach in the morning, home, the Gas-Mart/park/wharf at midday, standing about (talkable) in the afternoon, their back deck in the evening, home overnight. Looks use hair, layers and accessories the game's NPCs mostly do not combine. Portraits: `Assets/Portraits/*.png`, rendered by `-Suite probe-portraits`.
+Customers spend $1,400–3,600 a week (Uptown: $1,000–2,000), standards Very High (Skyler: High). Each has three preferred effects, drug affinities, an order day and time, connections (couples, neighbours, the dealer) and a day: beach in the morning, home, the Shore Stop/park/wharf at midday, standing about (talkable) in the afternoon, their back yard in the evening, home overnight. Looks use hair, layers and accessories the game's NPCs mostly do not combine. Portraits: `Assets/Portraits/*.png`, rendered by `-Suite probe-portraits`.
 
 ## Deal locations — `Region/DealSpots.cs`
 
-Lifeguard tower on the beach, behind the Gas-Mart, Shore Drive turnaround, the beach steps, Sunset Drive park, outside the Estate gate. GUIDs derived from the names.
+The lifeguard tower, the Shore Stop loading docks, the top of the north boardwalk, the north beach, Sunset Drive park, outside the Estate gate. GUIDs derived from the names.
 
 ## How it is built
 
@@ -66,12 +72,20 @@ Lifeguard tower on the beach, behind the Gas-Mart, Shore Drive turnaround, the b
   - holes: `CopyActiveRenderTextureToTexture(TerrainData.HolesTextureName, ...)` + `SyncTexture`.
   - paint: the splat textures are readable RGBA32: `SetPixels` + `Apply`.
   - sand: a generated texture as a 5th terrain layer, cloned from the grass layer (`TerrainLayer` has no usable constructor).
-- **Copies of the game's objects** (`World/ObjectCloner.cs`): most of the world is static-batched (renderers draw a world-space "Combined Mesh"), so a copy gets a batch root (`Renderer.staticBatchRootTransform` = copy pose x original pose⁻¹) and draws in its new place. Copies are made inactive and stripped of networked components (FishNet) and baked-GUID props before they wake. LOD groups on road copies are turned off (they culled the copies).
-- **Roads** are copies of the game's 10 m road pieces; **houses** are boxes merged into one mesh per house with the game's flat `WorldspaceUV_New` materials (`World/Kit.cs`, `World/HouseDesigns.cs`), each an `NPCEnterableBuilding` with a copy of the Modern Mansion's glass `StaticDoor` and a stable GUID.
-- **Navmesh** (`World/RegionNavMesh.cs`): NPCs use `NavMeshAgent`s on a navmesh the game bakes in the editor. MapPlus builds one at load for all 4 agent types from a ground mesh (terrain sources build empty at runtime) and its own objects' colliders, and links it to the game's at Sunset Drive (from the Downtown road over the wharf), the east corner and the Northtown slope.
+  - the shape: a signed distance field to the coast curve (0.5 m grid, built once) gives every height and paint sample.
+- **Copies of the game's objects** (`World/ObjectCloner.cs`): most of the world is static-batched (renderers draw a world-space "Combined Mesh"), so a copy gets a batch root (`Renderer.staticBatchRootTransform` = copy pose x original pose⁻¹, including the copy's scale) and draws in its new place. Rules learnt the hard way:
+  - copies of the same original share one slice of the combined mesh and only one of them draws, so every copy comes from a different original (roads, lamp posts, benches, rocks: `RoadBuilder`, `BeachProps.Pool`); a copy of a MapPlus copy counts as the original;
+  - a batch root must carry the copy's scale, and must not sit under an unevenly scaled copy (a child turned differently from such a parent is skewed): scaled rocks and signs drew tens of metres away until this was fixed;
+  - a static-batched copy can still be hidden by the baked occlusion culling, which judges it from its original's spot: the Westville Gas-Mart's front board never drew here (its original is behind Westville's hills); such things need a mesh of MapPlus's own;
+  - copies are made inactive and stripped of networked components (FishNet) and of anything with a baked GUID, pick-up props, parking lots and buildings (`StripGameplay`) before they wake.
+- **Houses** (`World/HouseCopier.cs`): the game's houses copied whole (porches, dormers, mailboxes; fences hidden), each turned so the side with its door faces the street, its front face on the lot line. Siding, trim and roof materials become tinted copies (`Materials.Tinted`: URP Lit `_BaseColor`, the house pack's blend shader `_Mat1_Color`), the way the game makes its own colour variants ("Walls3 Blue"). The copy keeps its `NPCEnterableBuilding` with a new name and GUID and its own `StaticDoor`.
+- **Shore Stop** (`World/ShoreStop.cs`, `World/Walls.cs`): the shell is built (`MeshBuilder`: walls with door, window, shopfront and dock openings) in the game's materials; the Downtown Gas-Mart's canopy, supports and pumps are copied as a group (`CloneMoved`), with its pole sign and Handy Hank's sign; its interior shelving is the Downtown Gas-Mart's `Interior` (switched on). The ATM is a copy of the game's with its `ATM` component kept (new GUID, kinematic, not networked; a Harmony prefix skips `ATM.Impacted` for it, since breaking it open is a network call).
+- **Estate** (`World/Estate.cs`): built with `MeshBuilder` (boxes, gable roofs, cylinders) in the game's house siding and shingles (`Walls1`/`Roofs1`, tinted; UVs in metres so the siding lines tile).
+- **Palms** (`World/Palms.cs`): six low-poly palm meshes (ringed curved trunk, faceted drooping fronds, coconuts, dry fronds) drawn many times, each with a trunk collider. **Beach props** (`World/BeachProps.cs`) are placed along the coast by arc position (`Layout.BeachPoint`) and only where `World/Site.cs` says nothing stands.
+- **Navmesh** (`World/RegionNavMesh.cs`): NPCs use `NavMeshAgent`s on a navmesh the game bakes in the editor. MapPlus builds one at load for all 4 agent types from a ground mesh (terrain sources build empty at runtime) and its own objects' colliders, and links it to the game's at Sunset Drive (from the Downtown road over the wharf).
 - **Region** (`Region/RegionRegistration.cs`): a `MapRegionData` appended to `Map.Regions` with a `PolygonalZone`, rank Kingpin I, adjacency both ways, deal locations, starting NPC; a cartel influence entry (0.6) kept in the list; unlocked once the player has the rank.
 - **Contacts tab** (`Region/ContactsTab.cs`): Harmony prefix on `ContactsApp.Start` adds a 7th tab and container before the game wires them (the game builds its region dictionary itself), so S1API places the residents' circles there.
-- **Phone map** (`MapArt/MapPainter.cs`): reads the map image (BC7, not readable) through a render texture, paints the region from the same layout, swaps the sprite. Per-pixel maths in plain C# (`Fast.cs`): under IL2CPP every `Mathf` call is an interop call (7 s → 0.7 s).
+- **Phone map** (`MapArt/MapPainter.cs`): reads the map image (BC7, not readable) through a render texture, paints the region from the same layout, swaps the sprite. Per-pixel maths in plain C# (`Fast.cs`): under IL2CPP every `Mathf` call is an interop call (7 s → 0.7 s). The Estate's north half is past the map's top edge (z 200.9).
 
 ## Game facts (game 0.4.7f12, from `-Suite probe`, `probe-bay`, `probe-parts`, `probe-avatars`)
 
@@ -83,3 +97,5 @@ Lifeguard tower on the beach, behind the Gas-Mart, Shore Drive turnaround, the b
 - **Navmesh:** 4 agent types (Humanoid, Ignore Costs, Big Humanoid, Employee), `NavMeshSurface`s over x -201..219, z -188..188. Runtime `NavMeshBuilder` works; `NavMesh.Triangulate` is stripped.
 - **Avatars:** asset paths as in S1API's sources (`Avatar/Hair/<folder>/<Name>`, `Avatar/Layers/Top/...`, `Avatar/Accessories/<Slot>/<Name>/<Name>`). Avatars far from the player draw as grey stand-ins (impostors), so screenshots need the player nearby.
 - **IL2CPP pitfalls:** `GetPixels32()` returns a wrapper; pass a managed copy (`Color32[] px = tex.GetPixels32()`) or writes are lost. Struct properties (`RectInt.width`) are interop calls; cache them in loops.
+- **Kit** (`-Suite probe-kit`, `probe-kit2`): road pieces under `Map/Hyland Point/Roads`: 116 active "Road straight 10m", 12 "T-Intersection", 6 "Road bend 10m" (joins +x and -z; some carry guard rails), 9 "Road Cap", 3 "X-Intersection", 30/45/20° wedges. Houses: Suburbia `House_A_2, B_7 (+garage), C_1, C_3, D_4 (+garage), E_2, E_6` (URP Lit `Walls1/2/3`, `Roofs1`, `Miscellaneous_E`, `Doors`; colour variants are tints), Westville `SM_House_04, 05, 09, 10, 14, 17` (`M_BlendMaster`), cabins. Downtown Gas-Mart parts under `Region_Downtown/Gas Station/gas station`: `Cover`, `Support (1-2)`, `Platform`, `Bowser (1)`, `Sign (1)`, `Interior` (off until near). Handy Hank's at `Region_Downtown/HardwardStore` (sign `Store/Sign (1)`); shops `UI/Shops/HardwareStoreInterface (Central|North Store)`. ATMs under `Map/Hyland Point/ATMs` (`ATM`: interaction local, break/repair/cash drop are RPCs). No palms in the game. Rocks: ~100 "Rock1-4" under `Map/Hyland Point/Rocks`. Uptown's plateau behind the Modern Mansion is at y ~5 to z ~128, cliffs below.
+- **S1API voices:** cold, crackhead, female-1, female-2, goblin, hippie, joel, monotone, redneck, timid, tyler (anything else throws when the NPC is created).

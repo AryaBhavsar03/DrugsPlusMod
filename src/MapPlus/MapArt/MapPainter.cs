@@ -131,6 +131,24 @@ namespace MapPlus.MapArt
                     FillCircle(pixels, size, new Vector2(center.x, center.z) - new Vector2(dir.x, dir.z) * 0.5f, width / 2f, Road);
                     break;
                 }
+                case RoadBuilder.Piece.Bend:
+                case RoadBuilder.Piece.T:
+                {
+                    // arms from the centre to each open side (a bend joins +x and -z; a T is open to +x, -x and -z), round at the corner
+                    var rot = Quaternion.Euler(0f, yaw, 0f);
+                    var c = new Vector2(center.x, center.z);
+                    Vector2 Arm(Vector3 local)
+                    {
+                        var v = rot * local;
+                        return c + new Vector2(v.x, v.z);
+                    }
+                    FillRect(pixels, size, Arm(new Vector3(2.6f, 0f, 0f)), new Vector2(width, 5.4f), yaw + 90f, Road);
+                    FillRect(pixels, size, Arm(new Vector3(0f, 0f, -2.6f)), new Vector2(width, 5.4f), yaw, Road);
+                    if (kind == RoadBuilder.Piece.T)
+                        FillRect(pixels, size, Arm(new Vector3(-2.6f, 0f, 0f)), new Vector2(width, 5.4f), yaw + 90f, Road);
+                    FillCircle(pixels, size, c, width / 2f, Road);
+                    break;
+                }
                 default:
                     FillRect(pixels, size, new Vector2(center.x, center.z), new Vector2(width + 1f, width + 1f), 0f, Road);
                     break;
@@ -139,30 +157,21 @@ namespace MapPlus.MapArt
 
         // ------------------------------------------------------------------------------------------ buildings
 
-        /// <summary>Building footprints and forecourts (world centre and size, yaw, colour).</summary>
+        /// <summary>Building footprints and forecourts (world centre and size, yaw, colour), in drawing order.</summary>
         private static IEnumerable<(Rect Rect, float Yaw, Color32 Color)> Footprints()
         {
-            // Houses: the design footprint, in lot space (origin at the lot's street edge, +z to the beach)
-            foreach (var lot in SunsetShores.Lots)
-            {
-                var design = HouseDesign.Build(lot.Kind, lot.Width, lot.Variant);
-                var f = design.Footprint;
-                var center = new Vector2(lot.CenterX + f.center.x, SunsetShores.LotFrontZ + f.center.y);
-                if (lot.Kind == HouseDesign.Kind.Mansion)
-                    yield return (new Rect(center.x - 23f, SunsetShores.LotFrontZ + 30.5f, 46f, 9.5f), 0f, Plaza); // pool terrace
-                yield return (new Rect(center - f.size / 2f, f.size), 0f, Building);
-            }
-
-            // The Gas-Mart: forecourt and canopy toward Sunset Drive, the store behind
-            var g = SunsetShores.GasMartPosition;
-            var rot = Quaternion.Euler(0f, SunsetShores.GasMartYaw, 0f);
-            Vector2 Local(float x, float z)
-            {
-                var v = rot * new Vector3(x, 0f, z);
-                return new Vector2(g.x + v.x, g.z + v.z);
-            }
-            yield return (new Rect(Local(-9f, 0f) - new Vector2(10f, 13f), new Vector2(20f, 26f)), 0f, Plaza);
-            yield return (new Rect(Local(0f, 0f) - new Vector2(8.3f, 12f), new Vector2(16.6f, 24f)), SunsetShores.GasMartYaw, Building);
+            // Paved ground first: the forecourt, the dock apron, the Estate's court and its deck over the dunes
+            yield return (Town.Forecourt, 0f, Plaza);
+            yield return (Town.DockApron, 0f, Plaza);
+            yield return (Town.EstateCourt, 0f, Plaza);
+            yield return (new Rect(Town.Estate.xMin + 2f, Town.Estate.yMax, Town.Estate.width - 4f, 7.5f), 0f, Plaza);
+            // Then the buildings
+            foreach (var h in HouseCopier.Houses)
+                yield return (new Rect(h.Center - h.Size / 2f, h.Size), h.Yaw, Building);
+            yield return (new Rect(Town.Store.xMin, Town.Store.yMin, Town.HardwareStartX - Town.Store.xMin, Town.Store.height), 0f, Building);
+            yield return (Rect.MinMaxRect(Town.HardwareStartX, Town.DockApron.yMax, Town.Store.xMax, Town.Store.yMax), 0f, Building);
+            yield return (new Rect(Town.Estate.xMin, Town.Estate.yMin, Town.Estate.width, Town.Estate.height), 0f, Building);
+            yield return (new Rect(Town.Estate.xMin + 18f, Town.Estate.yMin - 2f, 10f, 2f), 0f, Building);
         }
 
         // ------------------------------------------------------------------------------------------ raster helpers

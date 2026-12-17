@@ -9,22 +9,15 @@ using UnityEngine;
 namespace MapPlus.Npcs
 {
     /// <summary>
-    /// Marisol Reyes runs the Sunset Shores Gas-Mart counter, like the game's own Gas-Mart cashiers: talk to her and
+    /// Marisol Reyes runs the Gas-Mart counter at the Shore Stop, like the game's own Gas-Mart cashiers: talk to her and
     /// pick "Let me see what you've got" to open the shop. Not a customer.
     /// </summary>
     public sealed class GasMartClerk : NPC
     {
         public const string NpcId = "mapplus_marisol_reyes";
 
-        /// <summary>The Westville store's "Gas station worker stand point" (local -4.85, 0.35, -2.25), turned with the copy.</summary>
-        public static Vector3 Counter
-        {
-            get
-            {
-                var local = new Vector3(-4.85f, 0.35f, -2.25f);
-                return SunsetShores.GasMartPosition + Quaternion.Euler(0f, SunsetShores.GasMartYaw, 0f) * local;
-            }
-        }
+        /// <summary>Behind the Gas-Mart counter, by the Shore Stop's doors.</summary>
+        public static Vector3 Counter => World.ShoreStop.GasMartClerk;
 
         public override bool IsPhysical => true;
 
@@ -70,7 +63,7 @@ namespace MapPlus.Npcs
             Dialogue.OnChoiceSelected("BROWSE", () =>
             {
                 Dialogue.StopOverride();
-                GasMartShop.Open();
+                StoreShops.GasMart.Open();
             });
             Dialogue.UseContainerOnInteract("MapPlusGasMart");
         }
