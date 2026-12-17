@@ -74,7 +74,7 @@ namespace MapPlus.Dev
                 if (Realtor.EstatePoster != null)
                     yield return BayProbe.Shot(ctx, Realtor.EstatePoster.position + new Vector3(-0.3f, 0.1f, 1.6f), Realtor.EstatePoster.position, "realtor_board");
                 if (Realtor.CasinoPoster != null)
-                    yield return BayProbe.Shot(ctx, Realtor.CasinoPoster.position + new Vector3(0.4f, 0.2f, 2.2f), Realtor.CasinoPoster.position, "realtor_board_business");
+                    yield return BayProbe.Shot(ctx, Realtor.CasinoPoster.position + new Vector3(-0.3f, 0.1f, 1.6f), Realtor.CasinoPoster.position, "realtor_board_business");
                 var sign = estate.ForSaleSign.transform.position;
                 yield return BayProbe.Shot(ctx, sign + new Vector3(0.4f, 1.3f, -3.2f), sign + Vector3.up * 0.6f, "estate_for_sale_sign");
                 var casinoSign = casino.ForSaleSign != null ? casino.ForSaleSign.transform.position : new Vector3(28.3f, 0.1f, 84.3f);
