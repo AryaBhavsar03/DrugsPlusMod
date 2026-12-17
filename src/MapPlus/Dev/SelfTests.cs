@@ -152,6 +152,48 @@ namespace MapPlus.Dev
                 sb.AppendLine($"shore stop part '{part.name}' at {part.position} rot {part.eulerAngles.y:0} scale {part.lossyScale.x:0.00}: {rs.Length} renderers, bounds {b.center} size {b.size}, batched {rs.Count(r => r.isPartOfStaticBatch)}");
             }
             ctx.Check("estate.parking", Estate.Root != null && Estate.ParkingSpots.Count == 6, $"{Estate.ParkingSpots.Count} spaces");
+            // The Estate inside: floors on every storey, a way in through the front door, stairs between the floors
+            var estateOrigin = new Vector3(Town.Estate.xMin, Layout.GroundY, Town.Estate.yMin);
+            foreach (var (local, floorY, name) in new[]
+                     {
+                         (new Vector3(23f, 0f, 8.5f), 0.62f, "hall"), (new Vector3(17f, 0f, 4f), 3.9f, "first_floor"), (new Vector3(23f, 0f, 4f), 7.2f, "top_floor"),
+                         (new Vector3(6f, 0f, 12f), 3.9f, "west_wing_upstairs"), (new Vector3(43.5f, 0f, 4f), 7.2f, "turret_room"),
+                     })
+            {
+                var top = estateOrigin + local + Vector3.up * (floorY + 1.5f);
+                var hitFloor = Physics.Raycast(top, Vector3.down, out var fh, 3f, ~0, QueryTriggerInteraction.Ignore);
+                ctx.Check($"estate.floor.{name}", hitFloor && Mathf.Abs(fh.point.y - (estateOrigin.y + floorY)) < 0.15f, hitFloor ? $"{fh.point.y:0.00} on {fh.collider.name}" : "no floor");
+            }
+            var doorRay = estateOrigin + new Vector3(23f, 1.8f, -3.5f);
+            var doorBlocked = Physics.Raycast(doorRay, Vector3.forward, out var dh, 4f, ~0, QueryTriggerInteraction.Ignore);
+            ctx.Check("estate.front_door_open", !doorBlocked, doorBlocked ? $"blocked by {dh.collider.name} at {dh.point}" : "clear into the hall");
+            var stairsUp = Physics.Raycast(estateOrigin + new Vector3(12.95f, 4f, 8.4f), Vector3.down, out var sh, 4f, ~0, QueryTriggerInteraction.Ignore);
+            ctx.Check("estate.stairs", stairsUp && sh.point.y > estateOrigin.y + 1.5f && sh.point.y < estateOrigin.y + 3f, stairsUp ? $"{sh.point.y:0.00}" : "none");
+
+            // Houses stand on level ground: the lowest ground under each one's outline is the town's level
+            var terrainOnly = 1 << LayerMask.NameToLayer("Terrain");
+            foreach (var h in HouseCopier.Houses)
+            {
+                var lowest = float.MaxValue;
+                var turn = Quaternion.Euler(0f, h.Yaw, 0f);
+                for (var u = -0.5f; u <= 0.51f; u += 0.1f)
+                    foreach (var v in new[] { -0.5f, 0.5f })
+                        foreach (var p in new[] { new Vector3(u * h.Size.x, 0f, v * h.Size.y), new Vector3(v * h.Size.x, 0f, u * h.Size.y) })
+                        {
+                            var w = turn * p + new Vector3(h.Center.x, 0f, h.Center.y);
+                            if (Physics.Raycast(new Vector3(w.x, 40f, w.z), Vector3.down, out var gh, 80f, terrainOnly, QueryTriggerInteraction.Ignore))
+                                lowest = Mathf.Min(lowest, gh.point.y);
+                        }
+                ctx.Check($"house.{h.Lot.Name}.level", lowest > Layout.GroundY - 0.1f, $"lowest ground {lowest:0.00}");
+            }
+
+            // The loading bays: the game's own, four of them, one detector that both shops load into
+            var bays = ShoreStop.Root != null ? ShoreStop.Root.GetComponentsInChildren<Transform>(true).Count(t => t.name.StartsWith("Loading bay ")) : 0;
+            ctx.Check("shorestop.loading_bays", bays == 4 && ShoreStop.LoadingBayDetector != null, $"{bays} bays, detector {(ShoreStop.LoadingBayDetector != null ? "ready" : "missing")}");
+            ctx.Check("shorestop.shops_load_here", StoreShops.Hardware.Shop != null && StoreShops.Hardware.Shop.LoadingBayDetector != null && ShoreStop.LoadingBayDetector != null &&
+                StoreShops.Hardware.Shop.LoadingBayDetector.Pointer == ShoreStop.LoadingBayDetector.Pointer, "Handy Hank's (Beach) loads into the Shore Stop's bays");
+            var sideDoor = Physics.Raycast(new Vector3(Town.Store.xMax + 1.5f, 1.2f, Town.Store.yMin + 7.4f), Vector3.left, out var sd, 3.5f, ~0, QueryTriggerInteraction.Ignore);
+            ctx.Check("shorestop.side_door_clear", !sideDoor, sideDoor ? $"blocked by {sd.collider.name}" : "clear");
             ctx.Check("beach.palms", Palms.Planted.Count >= 35, $"{Palms.Planted.Count} palms");
             ctx.Check("beach.props", BeachProps.Count >= 25, $"{BeachProps.Count}");
 

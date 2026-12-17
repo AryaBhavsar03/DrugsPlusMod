@@ -24,6 +24,9 @@ namespace MapPlus.World
         public const float HardwareClerkYaw = 90f;
 
         public static ATM Atm { get; private set; }
+
+        /// <summary>The loading bays' vehicle detector (all four bays): both shops put bought goods into a vehicle parked there.</summary>
+        public static Il2CppScheduleOne.DevUtilities.VehicleDetector LoadingBayDetector { get; private set; }
         public static GameObject Root { get; private set; }
 
         // The building's own frame: origin at the south-west corner of the store, x east, z north
@@ -44,12 +47,14 @@ namespace MapPlus.World
             copied += CopySigns(log);
             copied += CopyInterior(log);
             CopyAtm(log);
+            copied += CopyLoadingBays(log);
             log.Msg($"Shore Stop built ({copied} parts of the game's copied, ATM {(Atm != null ? "ready" : "missing")}).");
         }
 
         public static void Reset()
         {
             Atm = null;
+            LoadingBayDetector = null;
             Root = null;
         }
 
@@ -85,12 +90,12 @@ namespace MapPlus.World
                 new Walls.Opening(5.6f, 8.2f, 0f, 2.9f, Walls.Kind.Door),
                 new Walls.Opening(9.3f, 11.8f, 1f, 2.8f, Walls.Kind.Window));
             Walls.Build(mb, new Vector2(W, DockZ), new Vector2(W, D), 0f, HardH, hardStyle, Vector2.right,
-                new Walls.Opening(6f, 7.1f, 0f, 2.2f, Walls.Kind.Door));
+                new Walls.Opening(0.4f, 1.6f, 0f, 2.3f, Walls.Kind.Door));
             Walls.Build(mb, new Vector2(Split, DockZ), new Vector2(W, DockZ), 0f, HardH, hardStyle, Vector2.down,
-                new Walls.Opening(1.1f, 4.1f, 1.1f, 4.3f, Walls.Kind.Dock),
-                new Walls.Opening(4.8f, 7.8f, 1.1f, 4.3f, Walls.Kind.Dock),
-                new Walls.Opening(8.5f, 11.5f, 1.1f, 4.3f, Walls.Kind.Dock),
-                new Walls.Opening(12.2f, 15.2f, 1.1f, 4.3f, Walls.Kind.Dock));
+                new Walls.Opening(1.1f, 4.1f, 0f, 3.6f, Walls.Kind.Dock),
+                new Walls.Opening(4.8f, 7.8f, 0f, 3.6f, Walls.Kind.Dock),
+                new Walls.Opening(8.5f, 11.5f, 0f, 3.6f, Walls.Kind.Dock),
+                new Walls.Opening(12.2f, 15.2f, 0f, 3.6f, Walls.Kind.Dock));
 
             // Floors, roofs, parapets, base band
             mb.Block(new Vector3(0.15f, -0.05f, 0.15f), new Vector3(Split, 0.06f, D - 0.15f), Materials.Tile);
@@ -121,20 +126,10 @@ namespace MapPlus.World
             mb.Block(new Vector3(0f, -0.04f, D), new Vector3(block.xMax, 0.02f, block.yMax), Materials.Concrete, false);
 
             // The dock apron: asphalt from the road (the sidewalk gives way to a driveway) to the docks and on up the
-            // service lane, level with the road; painted bays, yellow bollards
-            var yellow = Materials.Flat("safety yellow", new Color(0.86f, 0.7f, 0.12f));
+            // service lane, level with the road (the bays on it are the game's own, see CopyLoadingBays)
             var apron = Local(Town.DockApron);
             mb.Block(new Vector3(apron.xMin, -0.04f, apron.yMin), new Vector3(apron.xMax, 0.05f, DockZ), Materials.Asphalt, false);
             mb.Block(new Vector3(W, -0.04f, DockZ), new Vector3(block.xMax, 0.05f, D), Materials.Asphalt, false);
-            foreach (var x in new[] { 18.75f, 22.45f, 26.15f, 29.85f, 33.55f })
-            {
-                mb.Block(new Vector3(x - 0.06f, 0.05f, apron.yMin + 1.2f), new Vector3(x + 0.06f, 0.06f, DockZ), yellow, false);
-                if (x < W)
-                    mb.Cylinder(new Vector3(x, 0f, DockZ - 0.35f), new Vector3(x, 1.1f, DockZ - 0.35f), 0.12f, 0.12f, 8, yellow);
-            }
-            // Dock stairs at the east end
-            for (var k = 0; k < 4; k++)
-                mb.Block(new Vector3(W - 1.4f, 0f, DockZ - 1.2f + k * 0.3f), new Vector3(W - 0.2f, 0.28f * (k + 1), DockZ), Materials.Concrete);
 
             // Rooftop units
             var unit = Materials.Flat("rooftop unit", new Color(0.66f, 0.67f, 0.66f), 0.3f);
@@ -282,15 +277,15 @@ namespace MapPlus.World
             }
             // lumber rack on the east wall: posts, arms and long boards
             var wood = Materials.Flat("lumber", new Color(0.78f, 0.64f, 0.44f));
-            for (var z = 8.2f; z <= 16.2f; z += 2f)
+            for (var z = 8.6f; z <= 16.3f; z += 1.9f)
             {
                 mb.Block(new Vector3(W - 0.6f, 0.06f, z - 0.06f), new Vector3(W - 0.48f, 3f, z + 0.06f), steel);
                 foreach (var y in new[] { 0.6f, 1.4f, 2.2f })
-                    mb.Block(new Vector3(W - 1.4f, y, z - 0.04f), new Vector3(W - 0.48f, y + 0.06f, z + 0.04f), steel, false);
+                    mb.Block(new Vector3(W - 1.4f, y, z - 0.04f), new Vector3(W - 0.48f, y + 0.06f, z + 0.04f), steel);
             }
             foreach (var y in new[] { 0.66f, 1.46f, 2.26f })
                 for (var k = 0; k < 4; k++)
-                    mb.Block(new Vector3(W - 1.35f + k * 0.2f, y, 8f), new Vector3(W - 1.2f + k * 0.2f, y + 0.09f + (k % 2) * 0.05f, 16.4f), wood, false);
+                    mb.Block(new Vector3(W - 1.35f + k * 0.2f, y, 8.4f), new Vector3(W - 1.2f + k * 0.2f, y + 0.09f + (k % 2) * 0.05f, 16.4f), wood);
             mb.Build("Hardware shelving", Root.transform, Origin, 0f);
         }
 
@@ -298,6 +293,57 @@ namespace MapPlus.World
         /// One of the game's ATMs, inside by the doors. It keeps its ATM component (deposits and withdrawals are the
         /// game's own), with a new GUID; it is not networked, so it cannot be broken open.
         /// </summary>
+        private const string DowntownGasStation = "Map/Hyland Point/Region_Downtown/Gas Station/gas station/";
+
+        /// <summary>
+        /// The game's own loading bays, one in front of each dock door: the painted bay with its vehicle detector, as
+        /// beside the Downtown Gas-Mart, and two of its stocked pallet stands at the end of the row. One detector
+        /// covers all four bays; both shops load what is bought into a vehicle parked in any of them.
+        /// </summary>
+        private static int CopyLoadingBays(MelonLogger.Instance log)
+        {
+            var bay = GameObject.Find(DowntownGasStation + "LoadingBay");
+            if (bay == null)
+            {
+                log.Warning("The game's loading bay (Downtown Gas-Mart) was not found.");
+                return 0;
+            }
+            var copied = 0;
+            var centres = new[] { 2.6f, 6.3f, 10f, 13.7f }; // the dock doors, metres along the dock wall
+            const float bayZ = DockZ - 2.65f;
+            for (var i = 0; i < centres.Length; i++)
+            {
+                var copy = ObjectCloner.Clone(bay, World(Split + centres[i], 0.05f, bayZ), Quaternion.identity, Root.transform, $"Loading bay {i + 1}",
+                    go => ObjectCloner.StripGameplay(go, "VehicleDetector"));
+                var detector = copy.GetComponentInChildren<Il2CppScheduleOne.DevUtilities.VehicleDetector>(true);
+                if (detector == null)
+                    continue;
+                if (LoadingBayDetector == null)
+                {
+                    LoadingBayDetector = detector;
+                    var box = detector.GetComponent<BoxCollider>();
+                    if (box != null)
+                    {
+                        box.center = detector.transform.InverseTransformPoint(World(Split + (centres[0] + centres[3]) / 2f, 1.05f, bayZ));
+                        box.size = new Vector3(centres[3] - centres[0] + 2.6f, Mathf.Max(box.size.y, 2f), 5.2f);
+                    }
+                }
+                else
+                    Object.Destroy(detector.gameObject);
+                copied++;
+            }
+            for (var i = 1; i <= 2; i++)
+            {
+                var stand = GameObject.Find(DowntownGasStation + $"PalletStand ({i})");
+                if (stand == null)
+                    continue;
+                ObjectCloner.Clone(stand, World(W + 0.4f + (i - 1) * 1.95f, 0.05f, DockZ - 1.05f), Quaternion.identity, Root.transform, $"Pallet stand {i}",
+                    go => ObjectCloner.StripGameplayParts(go));
+                copied++;
+            }
+            return copied;
+        }
+
         private static void CopyAtm(MelonLogger.Instance log)
         {
             var original = Object.FindObjectsOfType<ATM>().OrderBy(a => a.name).FirstOrDefault();

@@ -100,6 +100,22 @@ namespace MapPlus.World
         /// world's registries (anything with a baked GUID, pick-up props, parking lots and buildings).
         /// <paramref name="keepTypes"/> are left for the caller to give new identities.
         /// </summary>
+        /// <summary>
+        /// Like <see cref="StripGameplay"/> but takes away only the components, never whole objects: for props whose
+        /// visible parts sit under a storage object (the game's stocked pallet stands).
+        /// </summary>
+        public static void StripGameplayParts(GameObject copy)
+        {
+            foreach (var c in copy.GetComponentsInChildren<Component>(true).ToArray())
+            {
+                if (c == null || c is Transform || c.TryCast<Renderer>() != null || c.TryCast<MeshFilter>() != null || c.TryCast<Collider>() != null)
+                    continue;
+                var type = c.GetIl2CppType();
+                if (GameplayObjects.Contains(type.Name) || GameplayComponents.Contains(type.Name) || type.GetField("BakedGUID") != null || type.Name.Contains("Interactable") || type.Name.Contains("Storage"))
+                    Object.DestroyImmediate(c);
+            }
+        }
+
         public static void StripGameplay(GameObject copy, params string[] keepTypes)
         {
             foreach (var c in copy.GetComponentsInChildren<Component>(true).ToArray())
@@ -151,6 +167,34 @@ namespace MapPlus.World
                     renderer.enabled = false;
                 renderer.allowOcclusionWhenDynamic = false;
             }
+        }
+
+        /// <summary>
+        /// Moves one part of a placed copy (a garden chair) by <paramref name="offset"/>: its static-batched renderers
+        /// get a batch root of their own under it first, so their geometry moves with it.
+        /// </summary>
+        public static void MovePart(Transform part, Vector3 offset)
+        {
+            if (!IsEven(part.lossyScale))
+                return;
+            var roots = new Dictionary<IntPtr, Transform>();
+            foreach (var r in part.GetComponentsInChildren<Renderer>(true))
+            {
+                var old = r.isPartOfStaticBatch ? r.staticBatchRootTransform : null;
+                if (old == null)
+                    continue;
+                if (!roots.TryGetValue(old.Pointer, out var mine))
+                {
+                    mine = new GameObject("BatchRoot " + part.name).transform;
+                    mine.SetParent(part, false);
+                    mine.SetPositionAndRotation(old.position, old.rotation);
+                    var ps = part.lossyScale.x;
+                    mine.localScale = Vector3.one * (Math.Abs(ps) > 1e-5f ? old.lossyScale.x / ps : old.lossyScale.x);
+                    roots[old.Pointer] = mine;
+                }
+                r.staticBatchRootTransform = mine;
+            }
+            part.position += offset;
         }
 
         /// <summary>The next original of <paramref name="pool"/> from <paramref name="index"/> on that is still switched on (null when none is left).</summary>

@@ -71,15 +71,15 @@ namespace MapPlus.World
             {
                 var s0 = edges[i];
                 var s1 = edges[i + 1];
+                // every opening over this stretch (windows stacked storey above storey), solid between them
                 var mid = (s0 + s1) / 2f;
-                var hole = openings.FirstOrDefault(op => mid > op.From && mid < op.To);
-                if (hole.To <= hole.From)
+                var y = y0;
+                foreach (var hole in openings.Where(op => mid > op.From && mid < op.To).OrderBy(op => op.Bottom))
                 {
-                    Solid(s0, s1, y0, y1);
-                    continue;
+                    Solid(s0, s1, y, Math.Max(y, hole.Bottom));
+                    y = Math.Max(y, hole.Top);
                 }
-                Solid(s0, s1, y0, hole.Bottom);
-                Solid(s0, s1, hole.Top, y1);
+                Solid(s0, s1, y, y1);
             }
 
             foreach (var op in openings)

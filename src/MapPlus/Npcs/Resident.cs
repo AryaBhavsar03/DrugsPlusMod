@@ -39,7 +39,7 @@ namespace MapPlus.Npcs
                 .WithDelta(s.IsDealer ? 2f : 1.5f)
                 .SetUnlocked(false)
                 .SetUnlockType(s.IsDealer || s.DirectApproach ? NPCRelationship.UnlockType.DirectApproach : NPCRelationship.UnlockType.Recommendation)
-                .WithConnectionsById(s.Connections));
+                .WithConnectionsById(ContactsLayout.ConnectionsOf(s.Id)));
 
             if (s.IsDealer)
             {

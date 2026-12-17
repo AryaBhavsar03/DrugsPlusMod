@@ -52,8 +52,6 @@ namespace MapPlus.Npcs
         // Dealer
         public float SigningFee;
         public float Cut;
-
-        public string[] Connections;
         public List<RoutineStep> Routine = new();
     }
 

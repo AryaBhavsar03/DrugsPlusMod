@@ -638,7 +638,7 @@ namespace MapPlus.World
             var si = 0;
             foreach (var s in new List<Vector2>
                      {
-                         new(Town.EstateCourt.xMin + 22f, Town.EstateCourt.yMax + 1.2f), new(Town.EstateCourt.xMin + 25f, Town.EstateCourt.yMax + 1.2f),
+                         new(Town.Estate.xMin + 19.9f, Town.Estate.yMin - 5.4f), new(Town.Estate.xMin + 26.1f, Town.Estate.yMin - 5.4f),
                          new(Town.EstateCourt.xMin + 0.8f, Town.EstateCourt.yMin + 3f), new(Town.EstateCourt.xMax - 0.8f, Town.EstateCourt.yMin + 3f),
                      })
             {

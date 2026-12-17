@@ -60,7 +60,6 @@ namespace MapPlus.Npcs
             DirectApproach = true, PoliceChance = 0.35f,
             Affinities = new[] { (DrugType.Cocaine, 0.92f), (DrugType.MDMA, 0.7f), (DrugType.Marijuana, 0.2f), (DrugType.Methamphetamine, -0.8f), (DrugType.Shrooms, 0.35f), (DrugType.Heroin, -0.5f) },
             Properties = new[] { "Energizing", "Glowie", "Euphoric" },
-            Connections = new[] { "mapplus_chad_whitmore", "mapplus_skyler_vance", "mapplus_naomi_sterling" },
         };
 
         public static readonly ResidentSpec ChadWhitmore = new()
@@ -78,7 +77,6 @@ namespace MapPlus.Npcs
             DirectApproach = true, PoliceChance = 0.3f,
             Affinities = new[] { (DrugType.Cocaine, 1f), (DrugType.Methamphetamine, 0.25f), (DrugType.Marijuana, 0.45f), (DrugType.MDMA, 0.6f), (DrugType.Shrooms, -0.4f), (DrugType.Heroin, -0.3f) },
             Properties = new[] { "Energizing", "Athletic", "Explosive" },
-            Connections = new[] { "mapplus_brooke_whitmore", "mapplus_naomi_sterling", "mapplus_dex_holloway" },
         };
 
         public static readonly ResidentSpec VanessaDelgado = new()
@@ -95,7 +93,6 @@ namespace MapPlus.Npcs
             PoliceChance = 0.55f,
             Affinities = new[] { (DrugType.Cocaine, 0.75f), (DrugType.Marijuana, -0.2f), (DrugType.Methamphetamine, -0.7f), (DrugType.MDMA, 0.3f), (DrugType.Shrooms, 0.1f), (DrugType.Heroin, 0.4f) },
             Properties = new[] { "Focused", "Sneaky", "Calming" },
-            Connections = new[] { "mapplus_rafael_delgado", "mapplus_naomi_sterling", "mapplus_gloria_feldman" },
         };
 
         public static readonly ResidentSpec RafaelDelgado = new()
@@ -112,7 +109,6 @@ namespace MapPlus.Npcs
             PoliceChance = 0.4f,
             Affinities = new[] { (DrugType.Marijuana, 0.6f), (DrugType.Cocaine, 0.5f), (DrugType.Heroin, 0.65f), (DrugType.Methamphetamine, -0.5f), (DrugType.MDMA, -0.2f), (DrugType.Shrooms, 0.3f) },
             Properties = new[] { "Calming", "Munchies", "Sedating" },
-            Connections = new[] { "mapplus_vanessa_delgado", "mapplus_dex_holloway", "mapplus_stanley_feldman" },
         };
 
         public static readonly ResidentSpec HarperKensington = new()
@@ -129,7 +125,6 @@ namespace MapPlus.Npcs
             PoliceChance = 0.45f,
             Affinities = new[] { (DrugType.Shrooms, 0.95f), (DrugType.Marijuana, 0.8f), (DrugType.MDMA, 0.4f), (DrugType.Cocaine, -0.3f), (DrugType.Methamphetamine, -1f), (DrugType.Heroin, -0.8f) },
             Properties = new[] { "Calming", "Refreshing", "ThoughtProvoking" },
-            Connections = new[] { "mapplus_reid_kensington", "mapplus_skyler_vance", "mapplus_naomi_sterling" },
         };
 
         public static readonly ResidentSpec ReidKensington = new()
@@ -146,7 +141,6 @@ namespace MapPlus.Npcs
             PoliceChance = 0.5f,
             Affinities = new[] { (DrugType.MDMA, 0.85f), (DrugType.Shrooms, 0.7f), (DrugType.Cocaine, 0.55f), (DrugType.Marijuana, 0.1f), (DrugType.Methamphetamine, -0.2f), (DrugType.Heroin, -0.9f) },
             Properties = new[] { "Focused", "ThoughtProvoking", "Electrifying" },
-            Connections = new[] { "mapplus_harper_kensington", "mapplus_dex_holloway", "mapplus_tyrell_monroe" },
         };
 
         public static readonly ResidentSpec GloriaFeldman = new()
@@ -164,7 +158,6 @@ namespace MapPlus.Npcs
             PoliceChance = 0.65f,
             Affinities = new[] { (DrugType.Heroin, 0.6f), (DrugType.Marijuana, 0.7f), (DrugType.Cocaine, 0.3f), (DrugType.Shrooms, -0.4f), (DrugType.MDMA, -0.6f), (DrugType.Methamphetamine, -0.9f) },
             Properties = new[] { "Sedating", "Calming", "Euphoric" },
-            Connections = new[] { "mapplus_stanley_feldman", "mapplus_vanessa_delgado", "mapplus_jade_monroe" },
         };
 
         public static readonly ResidentSpec StanleyFeldman = new()
@@ -181,7 +174,6 @@ namespace MapPlus.Npcs
             PoliceChance = 0.5f,
             Affinities = new[] { (DrugType.Cocaine, 0.65f), (DrugType.Heroin, 0.45f), (DrugType.Marijuana, 0.35f), (DrugType.Methamphetamine, -0.6f), (DrugType.MDMA, -0.5f), (DrugType.Shrooms, 0.2f) },
             Properties = new[] { "Calming", "Sneaky", "Balding" },
-            Connections = new[] { "mapplus_gloria_feldman", "mapplus_rafael_delgado", "mapplus_tyrell_monroe" },
         };
 
         public static readonly ResidentSpec JadeMonroe = new()
@@ -198,7 +190,6 @@ namespace MapPlus.Npcs
             PoliceChance = 0.4f,
             Affinities = new[] { (DrugType.MDMA, 0.9f), (DrugType.Cocaine, 0.8f), (DrugType.Marijuana, 0.3f), (DrugType.Shrooms, 0.5f), (DrugType.Methamphetamine, -0.7f), (DrugType.Heroin, -0.6f) },
             Properties = new[] { "Glowie", "Euphoric", "Shrinking" },
-            Connections = new[] { "mapplus_tyrell_monroe", "mapplus_gloria_feldman", "mapplus_brooke_whitmore" },
         };
 
         public static readonly ResidentSpec TyrellMonroe = new()
@@ -216,7 +207,6 @@ namespace MapPlus.Npcs
             DirectApproach = true, PoliceChance = 0.25f,
             Affinities = new[] { (DrugType.Marijuana, 0.95f), (DrugType.Cocaine, 0.6f), (DrugType.MDMA, 0.5f), (DrugType.Shrooms, 0.3f), (DrugType.Methamphetamine, -0.4f), (DrugType.Heroin, -0.2f) },
             Properties = new[] { "Munchies", "Euphoric", "Gingeritis" },
-            Connections = new[] { "mapplus_jade_monroe", "mapplus_reid_kensington", "mapplus_rory_calloway" },
         };
 
         // ------------------------------------------------------------------------------------------ the singles
@@ -234,7 +224,6 @@ namespace MapPlus.Npcs
             Standards = CustomerStandard.High, DirectApproach = true, PoliceChance = 0.2f,
             Affinities = new[] { (DrugType.Marijuana, 1f), (DrugType.Shrooms, 0.8f), (DrugType.MDMA, 0.45f), (DrugType.Cocaine, 0.1f), (DrugType.Methamphetamine, -0.6f), (DrugType.Heroin, -0.9f) },
             Properties = new[] { "Athletic", "Refreshing", "TropicThunder" },
-            Connections = new[] { "mapplus_brooke_whitmore", "mapplus_harper_kensington", "mapplus_rory_calloway" },
         };
 
         public static readonly ResidentSpec NaomiSterling = new()
@@ -251,7 +240,6 @@ namespace MapPlus.Npcs
             PoliceChance = 0.6f,
             Affinities = new[] { (DrugType.Cocaine, 0.85f), (DrugType.Heroin, 0.3f), (DrugType.Marijuana, 0.2f), (DrugType.MDMA, 0.25f), (DrugType.Shrooms, -0.5f), (DrugType.Methamphetamine, -0.3f) },
             Properties = new[] { "Focused", "Energizing", "Sedating" },
-            Connections = new[] { "mapplus_chad_whitmore", "mapplus_vanessa_delgado", "mapplus_harper_kensington" },
         };
 
         public static readonly ResidentSpec DexHolloway = new()
@@ -269,7 +257,6 @@ namespace MapPlus.Npcs
             DirectApproach = true, PoliceChance = 0.35f,
             Affinities = new[] { (DrugType.Methamphetamine, 0.7f), (DrugType.Cocaine, 0.95f), (DrugType.MDMA, 0.2f), (DrugType.Marijuana, -0.3f), (DrugType.Shrooms, -0.5f), (DrugType.Heroin, 0.1f) },
             Properties = new[] { "Energizing", "Focused", "Electrifying" },
-            Connections = new[] { "mapplus_chad_whitmore", "mapplus_reid_kensington", "mapplus_rory_calloway" },
         };
 
         // ------------------------------------------------------------------------------------------ the dealer
@@ -286,7 +273,6 @@ namespace MapPlus.Npcs
             Head = (Acc + "Head/BucketHat/BucketHat", C(96, 108, 70)), Feet = (Acc + "Feet/Sandals/Sandals", C(70, 50, 34)),
             Voice = "hippie", Pitch = 0.9f,
             SigningFee = 7500f, Cut = 0.2f,
-            Connections = new[] { "mapplus_skyler_vance", "mapplus_dex_holloway", "mapplus_tyrell_monroe" },
         };
 
         public static readonly ResidentSpec[] All =

@@ -41,6 +41,9 @@ namespace MapPlus.Region
                         Object.DestroyImmediate(shop.ListingContainer.GetChild(i).gameObject);
             shop.listingUI?.Clear(); // it pointed at the copied cards; Start fills it again
             copy.transform.SetParent(original.transform.parent, false); // wakes it up (registers the shop)
+            // goods too big to carry go into a vehicle in the Shore Stop's loading bays (the copy pointed at the original's)
+            if (World.ShoreStop.LoadingBayDetector != null)
+                shop.LoadingBayDetector = World.ShoreStop.LoadingBayDetector;
             Shop = shop;
             log.Msg($"{Name} shop: {shop.Listings.Count} listings.");
         }

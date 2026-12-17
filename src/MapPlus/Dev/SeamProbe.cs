@@ -126,7 +126,68 @@ namespace MapPlus.Dev
             sb.AppendLine().AppendLine("== Ground height along Sunset Drive and the loop (terrain at the road edges)");
             foreach (var z in new[] { 92f, 96f, 100f, 104f, 108f, 112f, 116f, 120f, 126f, 132f, 136f })
                 sb.AppendLine($"  z {z}: x 44 {Ground(44f, z)}, x 46 {Ground(46f, z)}, road {Ground(Town.WestX, z)}, x 57 {Ground(57f, z)}, x 59 {Ground(59f, z)}");
+            // Loose things of the copied houses (furniture, planters, bins) and how far above or below the ground they sit
+            sb.AppendLine().AppendLine("== House parts off the ground (bottom of the part against the terrain under it)");
+            var terrainMask = 1 << LayerMask.NameToLayer("Terrain");
+            foreach (var h in MapPlus.World.HouseCopier.Houses)
+            {
+                foreach (var t in h.Root.GetComponentsInChildren<Transform>(false))
+                {
+                    if (t == h.Root.transform || t.parent == null)
+                        continue;
+                    var rs = t.GetComponentsInChildren<Renderer>(false);
+                    if (rs.Length == 0)
+                        continue;
+                    var b = rs[0].bounds;
+                    foreach (var r in rs)
+                        b.Encapsulate(r.bounds);
+                    if (b.extents.x > 2.5f || b.extents.z > 2.5f || b.extents.y > 2.5f)
+                        continue;
+                    if (!Physics.Raycast(new Vector3(b.center.x, 40f, b.center.z), Vector3.down, out var hit, 80f, terrainMask, QueryTriggerInteraction.Ignore))
+                        continue;
+                    var gap = b.min.y - hit.point.y;
+                    if (gap > 0.15f && t.parent.GetComponentsInChildren<Renderer>(false).Length != rs.Length)
+                        sb.AppendLine($"  {h.Lot.Name}: {PathOf(t).Replace(SunsetShores.RootName + "/Houses/", "")} bottom {b.min.y:0.00}, ground {hit.point.y:0.00} ({gap:0.00} m up)");
+                }
+                // the footprint against the ground: the lowest terrain under the house's outline
+                var lowest = float.MaxValue;
+                var rot = Quaternion.Euler(0f, h.Yaw, 0f);
+                for (var u = -0.5f; u <= 0.5f; u += 0.1f)
+                    foreach (var v in new[] { -0.5f, 0.5f })
+                        foreach (var p in new[] { new Vector3(u * h.Size.x, 0f, v * h.Size.y), new Vector3(v * h.Size.x, 0f, u * h.Size.y) })
+                        {
+                            var w = rot * p + new Vector3(h.Center.x, 0f, h.Center.y);
+                            if (Physics.Raycast(new Vector3(w.x, 40f, w.z), Vector3.down, out var gh, 80f, terrainMask, QueryTriggerInteraction.Ignore))
+                                lowest = Mathf.Min(lowest, gh.point.y);
+                        }
+                sb.AppendLine($"  {h.Lot.Name} outline: lowest ground {lowest:0.00}");
+            }
+
+            // The game's trees in and around the region, and whether the raised ground buries them
+            sb.AppendLine().AppendLine("== The game's trees in the region area (base against the terrain)");
+            var area = new Bounds(new Vector3(90f, 0f, 160f), new Vector3(200f, 60f, 170f));
+            foreach (var lod in Object.FindObjectsOfType<LODGroup>())
+            {
+                var t = lod.transform;
+                var n = t.name.ToLowerInvariant();
+                if (!area.Contains(new Vector3(t.position.x, 0f, t.position.z)) || !(n.Contains("tree") || n.Contains("pine") || n.Contains("fir") || n.Contains("spruce")))
+                    continue;
+                var ground = Physics.Raycast(new Vector3(t.position.x, 60f, t.position.z), Vector3.down, out var th, 120f, terrainMask, QueryTriggerInteraction.Ignore) ? th.point.y : float.NaN;
+                var lods = lod.GetLODs();
+                sb.AppendLine($"  {PathOf(t)} at {V(t.position)} ground {ground:0.00} ({t.position.y - ground:0.00} m) lods {lods.Length} size {lod.size:0.0}");
+            }
+            foreach (var palm in MapPlus.World.Palms.Planted.Take(1))
+                sb.AppendLine($"  first palm at {V(palm)}");
+
             ctx.WriteFile("seams.txt", sb.ToString());
+
+            // A palm close up: is it drawn at 2.5, 8 and 25 m?
+            if (MapPlus.World.Palms.Planted.Count > 0)
+            {
+                var p0 = MapPlus.World.Palms.Planted[MapPlus.World.Palms.Planted.Count / 2];
+                foreach (var d in new[] { 2.5f, 8f, 25f })
+                    yield return BayProbe.Shot(ctx, p0 + new Vector3(d, 1.7f, -d * 0.3f), p0 + Vector3.up * 3f, $"palm_at_{d:0.0}m");
+            }
             yield return null;
 
             var shots = new (Vector3 From, Vector3 To, string Name)[]
@@ -141,6 +202,10 @@ namespace MapPlus.Dev
                 (new Vector3(124f, 10f, 128f), new Vector3(110f, 0f, 142f), "seam_se_bend"),
                 (new Vector3(90f, 12f, 122f), new Vector3(90f, 0f, 138f), "seam_south_side"),
                 (new Vector3(64f, 9f, 118f), new Vector3(52f, 0f, 108f), "seam_drive_east"),
+                (new Vector3(81f, 2.3f, 188.5f), new Vector3(81f, 2f, 200f), "estate_inside_hall"),
+                (new Vector3(66f, 2.3f, 190f), new Vector3(66f, 2f, 200f), "estate_inside_west_wing"),
+                (new Vector3(81f, 5.6f, 195f), new Vector3(70f, 5f, 195f), "estate_inside_upstairs"),
+                (new Vector3(118f, 3f, 176f), new Vector3(119f, 1f, 190f), "house9_front"),
             };
             foreach (var shot in shots)
                 yield return BayProbe.Shot(ctx, shot.From, shot.To, shot.Name);

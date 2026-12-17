@@ -48,6 +48,7 @@ namespace MapPlus.Dev
             if (ctx.Suite.Contains("avatars")) yield return Step(ctx, "avatars", AvatarProbe.Run(ctx));
             if (ctx.Suite.Contains("portraits")) yield return Step(ctx, "portraits", PortraitProbe.Run(ctx));
             if (ctx.Suite.Contains("seams")) yield return Step(ctx, "seams", SeamProbe.Run(ctx));
+            if (ctx.Suite.Contains("contacts2")) yield return Step(ctx, "contacts2", ContactsProbe.Run(ctx));
             if (ctx.Suite.Contains("kit2")) yield return Step(ctx, "kit2", KitProbe.Run2(ctx));
             else if (ctx.Suite.Contains("kit")) yield return Step(ctx, "kit", KitProbe.Run(ctx));
         }

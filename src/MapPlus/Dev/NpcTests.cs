@@ -71,6 +71,35 @@ namespace MapPlus.Dev
             var circles = tab?.Container != null ? tab.Container.GetComponentsInChildren<Il2CppScheduleOne.UI.Relations.RelationCircle>(true).Length : 0;
             ctx.Check("contacts.tab", tab != null && tab.Button != null, tab != null ? $"{circles} circles" : "missing");
             ctx.Check("contacts.circles", circles == Residents.All.Length, $"{circles}");
+            // laid out on the grid, lines only between neighbours, the tab knows its NPCs
+            for (var wait = 0; wait < 60 && tab?.npcs != null && tab.npcs.Count < ContactsLayout.Grid.Count; wait++)
+                yield return new WaitForSeconds(0.5f);
+            var onGrid = tab?.Container != null ? tab.Container.GetComponentsInChildren<Il2CppScheduleOne.UI.Relations.RelationCircle>(true)
+                .Count(c => c.NPCId != null && ContactsLayout.Grid.ContainsKey(c.NPCId) && (c.Rect.anchoredPosition - ContactsLayout.PositionOf(c.NPCId)).magnitude < 1f) : 0;
+            var lines = tab?.ConnectionsContainer != null ? tab.ConnectionsContainer.childCount : 0;
+            ctx.Check("contacts.grid", onGrid == ContactsLayout.Grid.Count && lines == ContactsLayout.Edges.Length && tab.npcs != null && tab.npcs.Count == ContactsLayout.Grid.Count,
+                $"{onGrid} on the grid, {lines} lines, {tab?.npcs?.Count} NPCs");
+            // opening the tab leaves the view scrollable, the first resident selected, and the region named
+            if (contacts != null)
+            {
+                var switched = true;
+                try
+                {
+                    contacts.SetSelectedRegion(RegionRegistration.RegionId, true);
+                }
+                catch (System.Exception e)
+                {
+                    switched = false;
+                    ctx.Check("contacts.tab_switch", false, e.Message);
+                }
+                yield return new WaitForSeconds(1.5f);
+                var scroll = contacts.ScrollRect;
+                var influence = contacts.InfluenceText != null ? contacts.InfluenceText.text : "";
+                if (switched)
+                    ctx.Check("contacts.tab_switch", scroll != null && scroll.enabled && scroll.horizontal && scroll.vertical && influence.Contains(RegionRegistration.RegionName),
+                        $"scroll {scroll?.enabled}/{scroll?.horizontal}/{scroll?.vertical}, '{influence}', selection at {contacts.SelectionIndicator?.anchoredPosition}");
+                contacts.SetSelectedRegion(Il2CppScheduleOne.Map.EMapRegion.Northtown, false);
+            }
 
             // The Shore Stop: a clerk at each counter, each with its own shop that opens
             foreach (var (id, counter, copy, tag) in new[] { (GasMartClerk.NpcId, GasMartClerk.Counter, StoreShops.GasMart, "gasmart"), (HardwareClerk.NpcId, HardwareClerk.Counter, StoreShops.Hardware, "hardware") })

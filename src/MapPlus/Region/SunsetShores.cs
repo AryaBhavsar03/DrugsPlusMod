@@ -31,10 +31,11 @@ namespace MapPlus.Region
             var started = Time.realtimeSinceStartup;
             Houses.Clear();
             Site.Reset();
+            Layout.ClearPads();
             CopyDrawer.Clear();
             Root = new GameObject(RootName);
 
-            var ok = Step(log, "land", () => LandBuilder.Build(log));
+            // Buildings first: the land is raised round them (level pads under every house and the Estate)
             Step(log, "roads", () => BuildRoads(log));
             Step(log, "wharf", () => OpenWharf(log));
             Site.TakeRoads();
@@ -53,15 +54,24 @@ namespace MapPlus.Region
                 {
                     Houses.Add(h.Building);
                     Site.Take(h.Center, h.Size + new Vector2(2f, 2f), h.Yaw);
+                    Layout.AddPad(h.PlotCenter, h.PlotSize + new Vector2(1f, 1f), h.Yaw);
                 }
             });
             Step(log, "shore stop", () => ShoreStop.Build(Root.transform, log));
             Step(log, "shops", () => StoreShops.Build(log));
             Step(log, "estate", () => Estate.Build(Root.transform, log));
+            Layout.AddPad(Estate.Pad.center, Estate.Pad.size, 0f);
+            var ok = Step(log, "land", () => LandBuilder.Build(log));
+            Physics.SyncTransforms();
+            Step(log, "yards", () => HouseCopier.SettleYards(log));
             Step(log, "deal spots", () => DealSpots.Build(Root.transform, log));
             Physics.SyncTransforms();
             Step(log, "beach", () => BeachProps.Build(Root.transform, log));
             Physics.SyncTransforms();
+            // MapPlus's own objects (palms, buildings) are not in the game's baked occlusion data, which was baked when
+            // this was open water: it must not cull them (palms vanished as the player walked up to them)
+            foreach (var r in Root.GetComponentsInChildren<MeshRenderer>(true))
+                r.allowOcclusionWhenDynamic = false;
             Step(log, "copies", () => log.Msg($"Sunset Shores: {CopyDrawer.Adopt(Root.transform)} copied parts of the game's drawn by MapPlus ({CopyDrawer.SubMeshCount} sub-meshes)."));
             Step(log, "navmesh", () => RegionNavMesh.Build(log));
 
@@ -98,6 +108,7 @@ namespace MapPlus.Region
             HouseCopier.Reset();
             Palms.Reset();
             Site.Reset();
+            Layout.ClearPads();
             CopyDrawer.Clear();
             Root = null;
             Roads = null;

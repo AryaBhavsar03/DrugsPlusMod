@@ -28,6 +28,8 @@ namespace MapPlus.World
             public Vector2 Center, Size;
             public float Yaw;
             public Vector3 Door;
+            /// <summary>The whole lot the copy covers, yard things included (world centre, size along its axes): kept level.</summary>
+            public Vector2 PlotCenter, PlotSize;
         }
 
         public static readonly List<Built> Houses = new();
@@ -57,6 +59,61 @@ namespace MapPlus.World
         }
 
         public static void Reset() => Houses.Clear();
+
+        // Things in a yard (by name): the copies came from lots whose ground lay higher or lower than here
+        private static readonly string[] YardWords =
+        {
+            "chair", "table", "bench", "outdoor", "grill", "bbq", "barbecue", "lounger", "umbrella", "parasol", "planter", "pot",
+            "bin", "trash", "cooler", "bike", "bicycle", "swing", "toy", "hose", "wheelbarrow", "mower", "crate", "barrel", "bucket",
+            "flamingo", "gnome", "firepit", "fire pit", "hammock", "tire", "wagon", "picnic", "plant", "bush", "shrub", "rock", "log",
+        };
+
+        // ... but never wall lights, signs, windows or doors, which hang above the ground on purpose
+        private static readonly string[] NotYard = { "light", "lamp", "spot", "sign", "window", "door", "wall", "roof", "gutter", "logo", "clock" };
+
+        /// <summary>
+        /// Once the land is raised: every yard thing of every house that stands on the ground (nothing of the house
+        /// under it, its own colliders aside) is set down on it, so no garden chair floats or sinks.
+        /// </summary>
+        public static void SettleYards(MelonLogger.Instance log)
+        {
+            var terrain = LayerMask.NameToLayer("Terrain");
+            var moved = 0;
+            foreach (var h in Houses)
+            {
+                var settled = new List<Transform>();
+                foreach (var t in h.Root.GetComponentsInChildren<Transform>(false))
+                {
+                    if (t == h.Root.transform || settled.Any(s => t.IsChildOf(s)))
+                        continue;
+                    var n = t.name.ToLowerInvariant();
+                    if (!YardWords.Any(n.Contains) || NotYard.Any(n.Contains))
+                        continue;
+                    var renderers = t.GetComponentsInChildren<Renderer>(false);
+                    if (renderers.Length == 0)
+                        continue;
+                    var b = renderers[0].bounds;
+                    foreach (var r in renderers)
+                        b.Encapsulate(r.bounds);
+                    if (b.extents.x > 3f || b.extents.z > 3f || b.extents.y > 3f)
+                        continue;
+                    var own = new HashSet<IntPtr>(t.GetComponentsInChildren<Collider>(true).Select(c => c.Pointer));
+                    RaycastHit? under = null;
+                    foreach (var hit in Physics.RaycastAll(new Vector3(b.center.x, b.min.y + 1.5f, b.center.z), Vector3.down, 6f, ~0, QueryTriggerInteraction.Ignore))
+                        if (!own.Contains(hit.collider.Pointer) && (under == null || hit.distance < under.Value.distance))
+                            under = hit;
+                    if (under == null || under.Value.collider.gameObject.layer != terrain)
+                        continue;
+                    var gap = b.min.y - under.Value.point.y;
+                    if (Math.Abs(gap) < 0.06f || Math.Abs(gap) > 2f)
+                        continue;
+                    ObjectCloner.MovePart(t, Vector3.down * gap);
+                    settled.Add(t);
+                    moved++;
+                }
+            }
+            log.Msg($"Sunset Shores yards: {moved} yard things set down on the ground.");
+        }
 
         private static Built BuildOne(Town.Lot lot, Transform parent)
         {
@@ -122,6 +179,7 @@ namespace MapPlus.World
 
             var doorWorld = copy.GetComponentsInChildren<StaticDoor>(true).FirstOrDefault()?.transform.position ?? new Vector3(lot.Front.x, 0f, lot.Front.y);
             var c = position + rotation * center;
+            var (plotCenter, plotSize) = Plot(copy, center, half);
             return new Built
             {
                 Lot = lot,
@@ -131,7 +189,33 @@ namespace MapPlus.World
                 Size = new Vector2(half.x * 2f, half.z * 2f),
                 Yaw = yaw,
                 Door = doorWorld,
+                PlotCenter = plotCenter,
+                PlotSize = plotSize,
             };
+        }
+
+        /// <summary>Everything the placed copy draws (porches, steps, yard furniture), as a rectangle in its own frame.</summary>
+        private static (Vector2 Center, Vector2 Size) Plot(GameObject copy, Vector3 houseCenter, Vector3 houseHalf)
+        {
+            var root = copy.transform;
+            var min = houseCenter - houseHalf;
+            var max = houseCenter + houseHalf;
+            foreach (var r in copy.GetComponentsInChildren<Renderer>(false))
+            {
+                if (!r.enabled || r.name.Contains("Impostor") || r.name.Contains("Area Light"))
+                    continue;
+                var b = r.bounds;
+                if (b.size.x > 40f || b.size.z > 40f)
+                    continue;
+                foreach (var corner in Corners(b))
+                {
+                    var l = root.InverseTransformPoint(corner);
+                    min = new Vector3(Math.Min(min.x, l.x), 0f, Math.Min(min.z, l.z));
+                    max = new Vector3(Math.Max(max.x, l.x), 0f, Math.Max(max.z, l.z));
+                }
+            }
+            var c = root.TransformPoint((min + max) * 0.5f);
+            return (new Vector2(c.x, c.z), new Vector2(max.x - min.x, max.z - min.z));
         }
 
         /// <summary>Beach colours: siding, trim and roof materials become tinted copies.</summary>
