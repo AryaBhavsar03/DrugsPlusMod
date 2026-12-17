@@ -10,17 +10,16 @@ namespace MapPlus.World
     /// The Shore Drive Estate on the north tip: a traditional shingle-style beach house, bigger than the game's
     /// Modern Mansion (46 x 19 m and 16 m to the ridge, against 35 x 26 m and 12 m). A three-storey centre with a
     /// cross gable over the front door, two two-storey wings, a turret, a veranda with a balcony on top, a raised deck
-    /// with a pool over the dunes behind, and a motor court with six parking spaces in front. Built in the game's own
+    /// with a pool over the dunes behind, and a motor court in front with six of the game's loading docks. Built in the game's own
     /// house siding and shingles.
     ///
-    /// Inside it is a finished house, empty, ready to become a property the player can buy: wooden floors on every
+    /// Inside it is a finished house, the property the player buys from Ray (Region/EstateProperty.cs): wooden floors on every
     /// storey, plastered walls and ceilings, doorways between all the rooms, a staircase from the hall to the first
     /// floor, another to the top floor, and one up into the turret room. Every window opens onto a room or the sky.
     /// </summary>
     internal static class Estate
     {
         public static GameObject Root { get; private set; }
-        public static readonly List<Transform> ParkingSpots = new();
 
         /// <summary>The ground kept level round the house, its veranda and front steps (world).</summary>
         public static Rect Pad => Rect.MinMaxRect(Town.Estate.xMin - 0.5f, Town.Estate.yMin - 6.5f, Town.Estate.xMax + 0.5f, Town.Estate.yMin + 17.5f);
@@ -33,19 +32,17 @@ namespace MapPlus.World
 
         public static void Build(Transform parent, MelonLogger.Instance log)
         {
-            ParkingSpots.Clear();
             Root = new GameObject(Town.EstateName);
             Root.transform.SetParent(parent, false);
             var house = BuildHouse();
             house.transform.SetParent(Root.transform, true);
             BuildCourt();
-            log.Msg($"{Town.EstateName} built ({ParkingSpots.Count} parking spaces).");
+            log.Msg($"{Town.EstateName} built.");
         }
 
         public static void Reset()
         {
             Root = null;
-            ParkingSpots.Clear();
         }
 
         // ------------------------------------------------------------------------------------------ the house
@@ -419,8 +416,8 @@ namespace MapPlus.World
         // ------------------------------------------------------------------------------------------ the court
 
         /// <summary>
-        /// The motor court: paving, six marked parking spaces along the road in front of the veranda, a planted
-        /// round, gate piers on the road.
+        /// The motor court: paving (its six bays are the property's loading docks), a planted round, gate piers on
+        /// the road.
         /// </summary>
         private static void BuildCourt()
         {
@@ -429,22 +426,11 @@ namespace MapPlus.World
             var origin = new Vector3(court.xMin, Layout.GroundY, court.yMin);
             var paving = Materials.Get("tilepath_darker", new Color(0.53f, 0.53f, 0.53f));
             mb.Block(new Vector3(0f, -0.04f, 0f), new Vector3(court.width, 0.03f, court.height), paving, false);
-            var line = Materials.Flat("parking line", new Color(0.92f, 0.92f, 0.9f));
-            const float spaceW = 2.8f, spaceD = 5f, x0 = 2.4f, z0 = 0.2f;
-            for (var i = 0; i <= 6; i++)
-                mb.Block(new Vector3(x0 + i * spaceW - 0.05f, 0.03f, z0), new Vector3(x0 + i * spaceW + 0.05f, 0.04f, z0 + spaceD), line, false);
-            mb.Block(new Vector3(x0, 0.03f, z0 + spaceD - 0.05f), new Vector3(x0 + 6f * spaceW, 0.04f, z0 + spaceD + 0.05f), line, false);
-            for (var i = 0; i < 6; i++)
-            {
-                var spot = new GameObject($"Parking space {i + 1}").transform;
-                spot.SetParent(Root.transform, false);
-                spot.SetPositionAndRotation(origin + new Vector3(x0 + (i + 0.5f) * spaceW, 0.05f, z0 + spaceD / 2f), Quaternion.identity);
-                ParkingSpots.Add(spot);
-            }
-            // planted round with a stone rim, east half of the court
+            // (the six bays are the game's own loading docks, made with the property: Region/EstateProperty.cs)
+            // planted round with a stone rim, in front of the turret, clear of the docks
             var rim = Materials.Get("concrete_browngrey light", new Color(0.57f, 0.53f, 0.49f));
-            mb.Cylinder(new Vector3(33f, 0f, 3.2f), new Vector3(33f, 0.45f, 3.2f), 2.6f, 2.6f, 20, rim);
-            mb.Cylinder(new Vector3(33f, 0.45f, 3.2f), new Vector3(33f, 0.5f, 3.2f), 2.3f, 2.3f, 20, Materials.Flat("planting soil", new Color(0.3f, 0.25f, 0.2f)), true, true);
+            mb.Cylinder(new Vector3(41.5f, 0f, 4.4f), new Vector3(41.5f, 0.45f, 4.4f), 2.2f, 2.2f, 20, rim);
+            mb.Cylinder(new Vector3(41.5f, 0.45f, 4.4f), new Vector3(41.5f, 0.5f, 4.4f), 1.9f, 1.9f, 20, Materials.Flat("planting soil", new Color(0.3f, 0.25f, 0.2f)), true, true);
             // gate piers either side of the court's opening on Shore Drive
             foreach (var x in new[] { 0.4f, court.width - 0.4f })
             {

@@ -39,6 +39,7 @@ namespace MapPlus
             if (sceneName == "Main")
             {
                 // Before the player and NPCs are placed, so nothing stands where the land is not there yet.
+                PropertyProbe.Note("MapPlus: Main scene initialized, building Sunset Shores");
                 try
                 {
                     SunsetShores.Build(LoggerInstance);
@@ -48,6 +49,8 @@ namespace MapPlus
                 {
                     LoggerInstance.Error($"Building Sunset Shores failed: {e}");
                 }
+                // The Estate and the Casino for sale: their templates now, spawned once the player has joined
+                PropertySale.Build(LoggerInstance);
                 _inMain = true;
                 _mapPainted = false;
                 _regionArt = false;
@@ -63,6 +66,7 @@ namespace MapPlus
             SunsetShores.Reset();
             RegionRegistration.Reset();
             MapPainter.Reset();
+            PropertySale.Reset();
         }
 
         private bool _inMain;
@@ -77,6 +81,7 @@ namespace MapPlus
             try
             {
                 CopyDrawer.Draw();
+                PropertySale.Update();
             }
             catch (Exception e)
             {
@@ -89,6 +94,7 @@ namespace MapPlus
             try
             {
                 RegionRegistration.Tick();
+                PropertySale.Tick(LoggerInstance);
                 if (_mapPainted && !_regionArt && Camera.main != null)
                 {
                     _regionArt = true; // one try per load

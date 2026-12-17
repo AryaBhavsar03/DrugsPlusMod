@@ -39,8 +39,12 @@ namespace MapPlus.Dev
             }
 
             ctx.Check("player", Player.Local != null);
-            yield return WorldTests(ctx);
-            yield return NpcTests.Run(ctx);
+            if (ctx.Suite != "property")
+            {
+                yield return WorldTests(ctx);
+                yield return NpcTests.Run(ctx);
+            }
+            yield return PropertyTests.Run(ctx);
 
             // "-Stages 2" (test copy only): save with Sunset Shores in it, then stage 2 loads that save and runs the same checks.
             if (ctx.Stage == 1 && ctx.AllowSave)
@@ -151,7 +155,7 @@ namespace MapPlus.Dev
                     b.Encapsulate(r.bounds);
                 sb.AppendLine($"shore stop part '{part.name}' at {part.position} rot {part.eulerAngles.y:0} scale {part.lossyScale.x:0.00}: {rs.Length} renderers, bounds {b.center} size {b.size}, batched {rs.Count(r => r.isPartOfStaticBatch)}");
             }
-            ctx.Check("estate.parking", Estate.Root != null && Estate.ParkingSpots.Count == 6, $"{Estate.ParkingSpots.Count} spaces");
+            ctx.Check("estate.built", Estate.Root != null);
             // The Estate inside: floors on every storey, a way in through the front door, stairs between the floors
             var estateOrigin = new Vector3(Town.Estate.xMin, Layout.GroundY, Town.Estate.yMin);
             foreach (var (local, floorY, name) in new[]

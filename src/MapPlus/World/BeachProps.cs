@@ -579,10 +579,11 @@ namespace MapPlus.World
                 Lamp(Town.WestX - Town.RoadHalf + 0.6f, z, 90f);
             for (var z = 146f; z <= 166f; z += 20f)
                 Lamp(Town.EastX + Town.RoadHalf - 0.6f, z, 270f);
-            for (var x = 66f; x <= 106f; x += 20f)
+            // (the north side's stand clear of the Estate's loading docks: one in front of its steps, one each side)
+            foreach (var (north, south) in new[] { (62f, 74f), (81f, 94f), (100f, 114f) })
             {
-                Lamp(x, Town.NorthZ + Town.RoadHalf - 0.6f, 180f);
-                Lamp(x + 8f, Town.SouthZ - Town.RoadHalf + 0.6f, 0f);
+                Lamp(north, Town.NorthZ + Town.RoadHalf - 0.6f, 180f);
+                Lamp(south, Town.SouthZ - Town.RoadHalf + 0.6f, 0f);
             }
             // benches: by the boardwalk heads and on the dune tops looking at the water
             var bi = 0;
@@ -636,16 +637,18 @@ namespace MapPlus.World
             }
             // shrubs round the Estate's court (each from a different one of the game's)
             var si = 0;
-            foreach (var s in new List<Vector2>
+            // (the two by the front steps are small, to keep clear of the loading docks either side)
+            foreach (var (s, small) in new List<(Vector2, bool)>
                      {
-                         new(Town.Estate.xMin + 19.9f, Town.Estate.yMin - 5.4f), new(Town.Estate.xMin + 26.1f, Town.Estate.yMin - 5.4f),
-                         new(Town.EstateCourt.xMin + 0.8f, Town.EstateCourt.yMin + 3f), new(Town.EstateCourt.xMax - 0.8f, Town.EstateCourt.yMin + 3f),
+                         (new(Town.Estate.xMin + 20.75f, Town.Estate.yMin - 5.2f), true), (new(Town.Estate.xMin + 25.25f, Town.Estate.yMin - 5.2f), true),
+                         (new(Town.EstateCourt.xMin + 0.8f, Town.EstateCourt.yMin + 3f), false), (new(Town.EstateCourt.xMax - 0.8f, Town.EstateCourt.yMin + 3f), false),
                      })
             {
                 var shrub = ObjectCloner.NextFree(shrubs, ref si);
                 if (shrub == null)
                     break;
-                ObjectCloner.Clone(shrub, new Vector3(s.x, Site.GroundAt(s.x, s.y), s.y), Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), parent, "Shrub", go => ObjectCloner.StripGameplay(go), 0.8f + (float)rng.NextDouble() * 0.4f);
+                var size = 0.8f + (float)rng.NextDouble() * 0.4f;
+                ObjectCloner.Clone(shrub, new Vector3(s.x, Site.GroundAt(s.x, s.y), s.y), Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), parent, "Shrub", go => ObjectCloner.StripGameplay(go), small ? 0.55f : size);
                 placed++;
             }
             return placed;
