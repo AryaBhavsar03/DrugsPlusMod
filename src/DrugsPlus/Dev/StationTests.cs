@@ -361,5 +361,25 @@ namespace DrugsPlus.Dev
             }
             return null;
         }
+
+        /// <summary>
+        /// Room for a game buildable: on the grid with the pots first, then on any other grid of the same property
+        /// (the full self-test fills the first one).
+        /// </summary>
+        internal static (Il2CppScheduleOne.Tiles.Grid Grid, Vector2? Origin) FindRoom(int w, int d)
+        {
+            var home = Object.FindObjectsOfType<Il2CppScheduleOne.ObjectScripts.Pot>().FirstOrDefault(p => p?.OwnerGrid != null)?.OwnerGrid;
+            if (home == null)
+                return (null, null);
+            var grids = new[] { home }.Concat(Object.FindObjectsOfType<Il2CppScheduleOne.Tiles.Grid>()
+                .Where(g => g != null && g != home && g.ParentProperty == home.ParentProperty));
+            foreach (var grid in grids)
+            {
+                var origin = FindFreeOrigin(grid, w, d, new HashSet<(int, int)>());
+                if (origin != null)
+                    return (grid, origin);
+            }
+            return (home, null);
+        }
     }
 }

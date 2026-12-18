@@ -28,7 +28,7 @@ namespace DrugsPlus.Content
 
             private static void Postfix(PackagingTool __instance, int __state)
             {
-                if (__instance == null || __instance.ProductItem == null || __instance.ProductItem.ID != Ids.Percocet)
+                if (__instance == null || __instance.ProductItem == null || !Ids.IsOpioid(__instance.ProductItem.ID))
                     return;
                 var products = __instance.ProductInstances;
                 for (var i = __state; products != null && i < products.Count; i++)

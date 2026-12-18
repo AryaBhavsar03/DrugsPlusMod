@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.5
+
+- **Percocet mixes:** put Percocet in a Mixing Station with any of the game's ingredients. You get the same effects the ingredient gives cocaine, and name each new mix on the game's "New Mix Discovered!" screen. Mixes stay opioids: sold to the same customers, packed in baggies and jars, and mixable again.
+- **Mix prices** are the game's own value for the effects on Percocet's $175 base, the way the game prices its mixes (Percocet + Cuke sells for $214).
+- **Mixed tablets** are tinted by their effects, as the game tints its cocaine mixes.
+- **Your cocaine mixes stay yours:** Percocet + Cuke never comes out as your cocaine + Cuke mix, or the other way round.
+- **Customers** still judge Percocet and its mixes by how much they like opioids (most in Suburbia and Uptown), not by their taste for cocaine.
+
 ## 0.2.4
 
 - **Fixed: Percocet dropped at the Packaging Station Mk II** often lay in the baggie without being packed, so it had to be put in by hand. Dropped tablets now pack into baggies and jars like the game's own products.

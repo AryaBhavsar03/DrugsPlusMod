@@ -25,13 +25,16 @@ The lancing tool and flat scraper are part of the Cutting Table; they are not se
 | 5. Models + icons | **Done**, then reworked in v2 |
 | 6. Polish + release | **Done**: station sounds, release zip |
 | **v2** native rework | **Done**: harvestable pods with PGR, drying on the game's rack, Cutting Table, game-style station screens and in-world interactions, stations built from the game's own parts and materials. Verified by the self-test; needs a hands-on playtest. |
+| Mixing (0.2.5) | **Done**: Percocet mixes at the game's Mixing Stations into named, priced, tinted opioid mixes, kept apart from cocaine mixes. Verified by the self-test with save/reload; needs a hands-on playtest. |
 
 ## IDs (never change once published)
 
 | ID | What |
 |---|---|
-| `drugsplus:opioid` | product kind (S1API `ProductKind`; native compatibility type = the reserved `Heroin` slot) |
-| `drugsplus:percocet` | the product (console alias `dp_percocet`) |
+| `drugsplus:opioid` | product kind (S1API `ProductKind`; compatibility type = the reserved `Heroin` slot, which also holds customers' opioid affinity) |
+| `drugsplus:percocet` | the product (console alias `dp_percocet`); native drug type **Cocaine**, the effect chart it mixes on |
+| `drugsplus:mix/…` | Percocet's mixes: IDs S1API allocates from the source product and the mix's name (`drugsplus:mix/percocet/<hash>`, and `drugsplus:mix/mix/…` for a mix of a mix) |
+| `drugsplus:percocet-mixing` | the mix factory's compatibility identity (version in `Percocet.cs`; bump it when mixes are named or priced differently) |
 | `dp_poppy_seed`, `dp_fresh_pods`, `dp_scored_pods`, `dp_cured_pods` (shown as **Dried Pods**), `dp_raw_opium_gum`, `dp_base_powder` | items |
 | `dp_curing_table` (shown as **Cutting Table**), `dp_refinery`, `dp_pill_press` | stations |
 
@@ -54,6 +57,9 @@ From the v2 probe (`Run-SelfTest.ps1 -Suite probe`, `src/DrugsPlus/Dev/Probe.cs`
 - **Station screens** (`LabOvenCanvas`, `BrickPressCanvas`, `MixingStationInterface`): a shaded title and instructions, `ItemSlotUI` slots with labels, a red error line, a BEGIN button, and a cook-progress panel. Moving items is the game's `ItemUIManager` (drag, shift-click quick move). An `ItemSlot` without an owner works for this. The layout is centred: title block 69 px above the middle, slots 70 px below, BEGIN 205 px below.
 - **Station cameras** (`-Suite probe-views`): the screen view (`CameraPosition`) is 1.40-1.60 m up and 0.75-0.92 m in front of the station's centre, looking down only 14-20° (packaging 16°, chemistry 14°, lab oven 19.5°, brick press 17°). Tasks move to steeper views (`CameraPosition_Task`, `_Pouring`, `_Stirring`: 19-55°). During a task the screen is closed, the hotbar is hidden, and the instruction shows at the top of the screen (`HUD.ShowTopScreenText`); Esc ends the task.
 - **Packaging Station Mk II** (`-Suite probe-pack`): DROP spawns the product's `FunctionalProduct` at the hopper and lets it fall into the packaging under the nozzle. A packaging packs a product while it is in the trigger in the packaging's middle, slower than `ProductContactMaxVelocity`, for `ProductContactTime` (baggie: 1 m/s, 0.05 s; jar: 0.3 m/s, 0.15 s). It aligns the packed product by the product's `AlignmentPoint`.
+- **Mixing** (`-Suite mixing`): BEGIN at a Mixing Station runs a `MixOperation` (product, ingredient, quantity) for `MixTimePerItem` × quantity minutes (Mk I: 60 min for 10). Its output effects come from `EffectMixCalculator.MixProperties` on the product's **drug type's chart** (`MixerMap`). The output is "known" when **any** product has the same drug type and effects (`ProductManager.GetKnownProduct`, used by `MixOperation.IsOutputKnown` and the screen's preview); a known mix goes straight to the output. A new one waits until the player opens the station: its **discovery box** shows and the naming screen opens at once ("New Mix Discovered!", `NewMixScreen`: a random name, the effects, and a market value of the *source product's* price raised by the effects). Calling the box's `Interacted` again then throws (its mix is already taken). Confirming calls `ProductManager.FinishAndNameMix`, and the station outputs the new product by itself. Native mixes are priced from their family's base price, so their value doesn't compound.
+- **Customers** rate a product by their affinity for its drug type (`Customer.GetProductEnjoyment`, plus its effects and quality). Consuming a product doesn't change their affinities.
+- **Mix colours:** the game tints cocaine mixes from white toward the colour of their lowest-tier effect, 13% per tier (cocaine + Cuke, Energizing tier 2: (228, 255, 217)). S1API's property colours give opioid mixes the same tint.
 - **Additives:** Speed Grow advances a plant's growth by 50% at once, PGR multiplies the yield by 1.5, Fertilizer adds 0.3 quality. They apply to every plant the same way, the poppy included.
 - **Station parts:** the game's stations stand on a shared **2 × 1 m metal table** (top surface at y 0.97) with **0.47 × 0.57 m steel trays**, and **face +z**. Plain metals and plastics use "WorldspaceUV" materials (`metal_mediumlightgrey_mat`, `metal_mediumgrey_mat`, `metal_mediumdarkgrey_mat`, `metal light black`, `plastic white mat`) that texture by world position. The game's plants use flat, muted colours with smoothness 0.
 - **Grow pots:** the plant's origin sits 0.024 m below the soil surface (air pot and moisture-preserving pot alike), and the coca growth stage is scaled 1.2.
@@ -106,6 +112,19 @@ All three are built and behave like the game's own stations:
 
 **Packaging:** Percocet goes in the game's baggies (1 tablet) and jars (5) at either packaging station. At the **Mk II**, a light tablet often dropped straight through the packaging's trigger and lay flat on the bottom, unpacked. So a dropped tablet that comes to rest inside a baggie or jar that isn't full is packed there, through the packaging's own `PackProduct` (`Content/PackagingFix.cs`).
 
+## Mixing
+
+Percocet mixes at the game's **Mixing Station** and **Mixing Station Mk II** like the game's own drugs, with any of the game's ingredients (the self-test mixes by hand at a Mk I; the Mk II and chemists run the same game code but are still to be tried hands-on):
+
+- **S1API's mixing profile** (`Content/Percocet.cs`): Percocet uses the game's **cocaine effect chart** (`ProductMixingMap.Cocaine`), so the same ingredient gives the same effects as on cocaine (Cuke: Energizing). For that, Percocet's native drug type is Cocaine. Each new mix is **named by the player** on the game's naming screen and stays an **opioid**: S1API files it under Opioids in the Product Manager (by kind), and it is sold to the same customers, packed by the same rules, and mixable again.
+- **Price:** the game's own value for the mix's effects on Percocet's base price (`PercocetPrice`, $175), like the game prices its mixes from the family's base price. Percocet + Cuke is $214 (cocaine + Cuke: $183). A mix of a mix is priced from $175 too, not from the source mix's price.
+- **Look:** every mix is the Percocet tablet (the presentation is registered for the whole opioid kind in `ModVisuals.cs`), tinted like the game tints cocaine mixes: a faint colour from its effects, in hand, on shelves, at stations, in packaging and in its icon.
+- **What DrugsPlus adds** (`Content/PercocetMixing.cs`), because the game would otherwise treat Percocet as cocaine:
+  - **Mixes stay apart from cocaine mixes:** while a mixing station looks up a known mix (`MixOperation.IsOutputKnown` and the screen's preview), only products of the same kind count. Without it, Percocet + Cuke would come out as your cocaine + Cuke mix, and the other way round.
+  - **Customers rate Percocet and its mixes by their opioid affinity** (`CustomerAffinities`), not their cocaine one: while a customer rates an opioid, their cocaine affinity reads as their opioid affinity.
+  - **The naming screen shows the price the mix will get:** for a mix of a Percocet mix the game's own figure compounds (Percocet + Cuke, then Banana: it would show $351 for a mix that sells for $287).
+- **Saves:** S1API stores the mixes (`Modded/CustomProducts.json` in the save) and recreates them on load, with their recipes, price and colour.
+
 ## Walter Greene (supplier)
 
 `Npcs/WalterGreene.cs` is an S1API custom NPC with `IsSupplier`. S1API builds the game's own supplier systems around him: meetups, dead drops, debt, a phone shop and a delivery vehicle.
@@ -137,6 +156,7 @@ Aimed at roughly the coca chain's value per seed:
 | Refinery | 4 gum + 1 acid + 1 gasoline (fuel) give 4 Base Powder in 120 min |
 | Pill Press | 1 powder + 1 paracetamol give 4 pills |
 | Percocet | base price $175 per pill (`PercocetPrice`; a saved 60, the old default, is moved up), addictiveness 0.35 |
+| Percocet mixes | the game's value for their effects on $175 (Cuke $214, Banana $210, Cuke then Banana $287) |
 
 That works out to about 8 pills per seed (12 with PGR).
 
@@ -159,6 +179,7 @@ Automated in-game tests run against the test copy **"Pirates 2"** (`Documents\Sc
 ```powershell
 .\tools\Run-SelfTest.ps1 -Mod DrugsPlus                     # one launch, never saves
 .\tools\Run-SelfTest.ps1 -Mod DrugsPlus -Stages 2           # saves the test copy in stage 1, verifies after reload in stage 2
+.\tools\Run-SelfTest.ps1 -Mod DrugsPlus -Suite mixing       # just the packaging and mixing checks (quick)
 .\tools\Run-SelfTest.ps1 -Mod DrugsPlus -Suite probe        # dumps of the game systems DrugsPlus builds on (probe-rack, probe-parts, ...)
 ```
 
@@ -175,3 +196,4 @@ Automated in-game tests run against the test copy **"Pirates 2"** (`Documents\Sc
 6. Pill Press: load, BEGIN, drag the lever.
 7. Package Percocet at a Packaging Station Mk II: DROP into baggies and jars.
 8. Esc ends a task (the screen comes back), and on the screen leaves the station; a station with contents can't be picked up.
+9. Mix Percocet at a Mixing Station with an ingredient you've already used on cocaine: it must ask for a new name (not give the cocaine mix). Name it, sell it, then mix that mix again. Try a chemist on a Mixing Station Mk II.

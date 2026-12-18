@@ -59,8 +59,10 @@ namespace DrugsPlus.Content
 
         /// <summary>
         /// Called by Percocet.Register before the product is built (S1API reads presentation profiles at build time).
+        /// Registered for the whole opioid kind, so every mix of Percocet is the same tablet, tinted by S1API in the
+        /// mix's colour (loose, held, on stations, in packaging and in its icon).
         /// </summary>
-        public static void RegisterPercocetPresentation()
+        public static void RegisterPercocetPresentation(ProductKind kind)
         {
             if (_percocetRegistered || !ModAssets.Available)
                 return;
@@ -80,14 +82,14 @@ namespace DrugsPlus.Content
                 .WithGeneratedIconFromLooseVisual(512, true, 0.72f)
                 .WithGeneratedIconTransform(new ProductPresentationTransform(Vector3.zero, new Vector3(50f, 0f, 0f), Vector3.one))
                 .Build();
-            ProductPresentationProfileRegistry.RegisterForProduct(Ids.Owner, Ids.Percocet, presentation);
+            ProductPresentationProfileRegistry.RegisterForProductKind(Ids.Owner, kind, presentation);
 
             // Inside filled packaging: a baggie holds one tablet, a jar five (the game's units per package).
             var baggie = new ProductPackagingContentProfileBuilder()
                 .WithContent(() => loose)
                 .AddPlacement(new ProductPresentationTransform(new Vector3(0f, 0.008f, 0f), new Vector3(0f, 25f, 0f), Vector3.one))
                 .Build();
-            ProductPackagingContentProfileRegistry.Register(Ids.Owner, Ids.Percocet, Ids.Game.Baggie, baggie);
+            ProductPackagingContentProfileRegistry.RegisterForProductKind(Ids.Owner, kind.Id, Ids.Game.Baggie, baggie);
 
             var jar = new ProductPackagingContentProfileBuilder()
                 .WithContent(() => loose)
@@ -98,7 +100,7 @@ namespace DrugsPlus.Content
                     new ProductPresentationTransform(new Vector3(-0.003f, 0.013f, -0.001f), new Vector3(18f, 200f, 6f), Vector3.one),
                     new ProductPresentationTransform(new Vector3(0.007f, 0.019f, 0.004f), new Vector3(-12f, 290f, 15f), Vector3.one))
                 .Build();
-            ProductPackagingContentProfileRegistry.Register(Ids.Owner, Ids.Percocet, Ids.Game.Jar, jar);
+            ProductPackagingContentProfileRegistry.RegisterForProductKind(Ids.Owner, kind.Id, Ids.Game.Jar, jar);
 
             MelonLogger.Msg("Percocet uses the DrugsPlus tablet model.");
         }

@@ -43,6 +43,15 @@ namespace DrugsPlus.Dev
                 yield break;
             }
 
+            if (ctx.Suite == "mixing")
+            {
+                // Just the packaging and mixing checks (quick iteration); never saves.
+                Percocet.Definition.Discover(listForSale: true);
+                yield return PackagingTests.Run(ctx);
+                yield return MixingTests.Run(ctx);
+                yield break;
+            }
+
             if (ctx.Stage == 1)
                 yield return Stage1(ctx);
             else
@@ -86,6 +95,9 @@ namespace DrugsPlus.Dev
             yield return PlantTests.PlantHalfGrown(ctx, pot);
             yield return PlantTests.SowByHand(ctx, pot[0]); // planting from the hand, through the game's sowing task
 
+            // The Mixing Station for MixingTests goes on the grid with the pots before the other stations fill it.
+            yield return MixingTests.PlaceStation(ctx);
+
             // Stations: place them and run the whole chain the way a player does; the Cutting Table keeps contents for stage 2.
             yield return StationTests.Run(ctx);
 
@@ -94,6 +106,9 @@ namespace DrugsPlus.Dev
 
             // Percocet at the game's Packaging Station Mk II (DROP into baggies and a jar).
             yield return PackagingTests.Run(ctx);
+
+            // Percocet at the game's Mixing Station: new mixes, kept apart from cocaine mixes (the mixes are saved for stage 2).
+            yield return MixingTests.Run(ctx);
 
             // Phase 4: Walter Greene (checked, shown, then unlocked; the unlock is saved for stage 2).
             yield return NpcTests.Stage1(ctx);
@@ -118,6 +133,7 @@ namespace DrugsPlus.Dev
             PlantTests.CheckReloaded(ctx);
             StationTests.CheckReloaded(ctx);
             DryingTests.CheckReloaded(ctx);
+            MixingTests.CheckReloaded(ctx);
             NpcTests.Stage2(ctx);
             ctx.Check("reload.percocet.discovered", IsDiscovered());
             ctx.Check("reload.percocet.listed", IsListed());

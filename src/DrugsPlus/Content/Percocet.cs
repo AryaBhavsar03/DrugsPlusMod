@@ -8,9 +8,15 @@ using UnityEngine;
 namespace DrugsPlus.Content
 {
     /// <summary>
-    /// The Percocet product: a fixed, non-mixable S1API generic product of its own kind ("Opioids").
-    /// Registered during GameLifecycle.OnPreLoad so saves containing it can be restored.
+    /// The Percocet product: an S1API generic product of its own kind ("Opioids") that mixes like the game's drugs.
+    /// Registered during GameLifecycle.OnPreLoad so saves containing it (and its mixes) can be restored.
     /// </summary>
+    /// <remarks>
+    /// Mixing runs the game's own effect chart for cocaine (S1API's "mixer map"), so Percocet's native drug type is
+    /// Cocaine. The logical kind stays "drugsplus:opioid": mixes are named by the player, sorted under Opioids,
+    /// priced from Percocet's base price and tinted by their effects. PercocetMixing keeps opioid and cocaine mixes
+    /// apart and keeps customers judging Percocet by their opioid taste.
+    /// </remarks>
     internal static class Percocet
     {
         // Native products the placeholder representation can be borrowed from, in order of preference.
@@ -18,11 +24,18 @@ namespace DrugsPlus.Content
 
         public static readonly Color KindColor = new(0.55f, 0.78f, 0.95f);
 
+        /// <summary>The game's effect chart Percocet mixes on.</summary>
+        public const ProductMixingMap MixerMap = ProductMixingMap.Cocaine;
+
+        /// <summary>Bump when the mix factory names or prices mixes differently (S1API compares it between peers).</summary>
+        private const int MixingFactoryVersion = 1;
+
         private static ProductKind _kind;
 
         public static ProductKind Kind => _kind;
         public static CustomProductDefinition Definition { get; private set; }
         public static ProductKindMetadata Metadata { get; private set; }
+        public static ProductMixingProfile Mixing { get; private set; }
 
         public static void Register()
         {
@@ -42,7 +55,7 @@ namespace DrugsPlus.Content
                 ?? throw new InvalidOperationException("Native 'jar' packaging is unavailable.");
 
             // Pill models from drugsplus.bundle (if built) must be registered before the definition is built.
-            ModVisuals.RegisterPercocetPresentation();
+            ModVisuals.RegisterPercocetPresentation(_kind);
 
             Definition = CustomProductItemCreator.CreateBuilder(Ids.Percocet, _kind)
                 .WithName("Percocet")
@@ -53,6 +66,16 @@ namespace DrugsPlus.Content
                 .WithDefaultQuality(Quality.Standard)
                 .WithValidPackaging(baggie, jar)
                 .WithRepresentationsFrom(template)
+                .WithNativeMixerMap(MixerMap)
+                .Build();
+
+            // Opt into the game's mixing: the player names each new mix, it keeps the opioid kind, is priced from its
+            // effects the way the game prices its own mixes (on Percocet's base price) and its tablets take the mix's colour.
+            Mixing ??= new ProductMixingProfileBuilder(_kind)
+                .WithMixerMap(MixerMap)
+                .WithOutputFactoryCompatibility(Ids.MixingFactory, MixingFactoryVersion)
+                .WithOutputFactory(MixOutput)
+                .WithPropertyColorMixing()
                 .Build();
 
             ConsoleItemAliases.Register(Ids.PercocetAlias, Definition.ID);
@@ -68,7 +91,7 @@ namespace DrugsPlus.Content
                 .WithProductManagerVisibility()
                 .Build();
 
-            MelonLogger.Msg($"Registered {Definition.ID} (placeholder visuals from '{template.ID}').");
+            MelonLogger.Msg($"Registered {Definition.ID} (placeholder visuals from '{template.ID}'; mixes on the game's {MixerMap} chart).");
         }
 
         /// <summary>First Percocet ever pressed: discover it and list it for sale, like the game does for new drugs.</summary>
@@ -82,6 +105,25 @@ namespace DrugsPlus.Content
             }
             Definition?.Discover(listForSale: true);
         }
+
+        /// <summary>A new mix: the player's name, the opioid kind, and the game's value for its effects on Percocet's base price.</summary>
+        private static ProductMixingOutputDefinition MixOutput(ProductMixingOutput input)
+        {
+            float price;
+            try
+            {
+                price = input.CalculateNativeValue(Config.PercocetPrice.Value);
+            }
+            catch (InvalidOperationException)
+            {
+                price = input.SourcePrice; // not from the native mixing flow: keep the source's price
+            }
+            return new ProductMixingOutputDefinition(input.MixName, input.SourceKind, Mathf.Clamp(Mathf.Round(price), 1f, 999f));
+        }
+
+        /// <summary>The value the game puts on a Percocet mix with these effects (the price MixOutput gives it).</summary>
+        public static float MixValue(Il2CppSystem.Collections.Generic.List<Il2CppScheduleOne.Effects.Effect> properties) =>
+            Mathf.Clamp(Mathf.Round(Il2CppScheduleOne.Product.ProductManager.CalculateProductValue(Config.PercocetPrice.Value, properties)), 1f, 999f);
 
         private static ProductDefinition FindTemplate()
         {

@@ -12,6 +12,14 @@
         public const string OpioidKind = "drugsplus:opioid";
         public const string Percocet = "drugsplus:percocet";
         public const string PercocetAlias = "dp_percocet";
+        /// <summary>Every mix of Percocet (and mixes of those) gets an ID S1API allocates under this prefix.</summary>
+        public const string MixPrefix = "drugsplus:mix/";
+        public const string MixingFactory = "drugsplus:percocet-mixing";
+
+        /// <summary>Percocet or one of its mixes (the opioid kind).</summary>
+        public static bool IsOpioid(string productId) =>
+            productId != null && (string.Equals(productId, Percocet, System.StringComparison.OrdinalIgnoreCase) ||
+                                  productId.StartsWith(MixPrefix, System.StringComparison.OrdinalIgnoreCase));
 
         // Production chain items
         public const string PoppySeed = "dp_poppy_seed";

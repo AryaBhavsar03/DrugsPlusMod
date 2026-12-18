@@ -10,7 +10,8 @@ Walter Greene, a soft-spoken retired florist, will sell you "ornamental" poppy s
 4. **Cutting Table** again: click each Dried Pod to scrape it. Every 4 pods make a lump of Raw Opium Gum.
 5. **Refinery** ($5,000): load the gum, Acid and Gasoline and press BEGIN. At the bench, drop the gum in the pot, pour the acid, fuel the burner and hold the knob to keep the temperature in the green. It cooks into Base Powder.
 6. **Pill Press** ($2,500): load Base Powder and Paracetamol, press BEGIN and pull the lever.
-7. **Package** the pills in baggies or jars at either packaging station and sell them ($175 a pill base price). Suburbia and Uptown customers like them most.
+7. **Mix** them if you like: Percocet goes in the game's Mixing Stations with any ingredient. Name your new mix, and it sells for more depending on its effects.
+8. **Package** the pills in baggies or jars at either packaging station and sell them ($175 a pill base price). Suburbia and Uptown customers like them most.
 
 The stations work like the game's own: their screens, item slots, camera and BEGIN tasks, and benches built from the game's parts.
 Quality carries through from the plant to the pills. The three stations are sold at **Oscar's Store** once you reach **Block Boss I**.

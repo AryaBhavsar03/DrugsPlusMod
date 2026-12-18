@@ -22,11 +22,25 @@ namespace DrugsPlus.Dev
     /// </summary>
     internal static class PackagingTests
     {
+        private static PackagingStationMk2 _station;
+
+        /// <summary>Drops one unit of <paramref name="productId"/> into a baggie at the station Run placed.</summary>
+        public static IEnumerator PackBaggie(HarnessContext ctx, string productId, string check, string shot)
+        {
+            if (_station == null)
+            {
+                ctx.Check(check, false, "no Packaging Station Mk II placed");
+                yield break;
+            }
+            var packed = new int[1];
+            yield return Drop(ctx, _station, productId, "baggie", 1, packed, shot);
+            ctx.Check(check, packed[0] == 1, $"{packed[0]}/1 dropped {productId} packed into a baggie");
+        }
+
         public static IEnumerator Run(HarnessContext ctx)
         {
-            var grid = Object.FindObjectsOfType<Pot>().FirstOrDefault(p => p?.OwnerGrid != null)?.OwnerGrid;
             var built = Registry.GetItem("packagingstationmk2")?.TryCast<BuildableItemDefinition>()?.BuiltItem?.GetComponent<GridItem>();
-            var origin = grid != null && built != null ? StationTests.FindFreeOrigin(grid, built.FootprintX, built.FootprintY, new HashSet<(int, int)>()) : null;
+            var (grid, origin) = built != null ? StationTests.FindRoom(built.FootprintX, built.FootprintY) : (null, null);
             if (!ctx.Check("pack.placed", origin != null, origin != null ? $"Packaging Station Mk II at {origin}" : "no room for a Packaging Station Mk II"))
                 yield break;
             var go = BuildManager.CreateGridItem(ItemManager.GetDefinition("packagingstationmk2").CreateInstance(), grid, origin.Value, 0);
@@ -34,30 +48,31 @@ namespace DrugsPlus.Dev
             var station = go != null ? go.GetComponent<PackagingStationMk2>() : null;
             if (!ctx.Check("pack.station", station?.PackagingTool != null))
                 yield break;
+            _station = station;
 
             var packed = new int[1];
             var baggies = 0;
             for (var i = 0; i < 3; i++)
             {
-                yield return Drop(ctx, station, "baggie", 1, packed, i == 0 ? "35_pack_baggie" : null);
+                yield return Drop(ctx, station, Ids.Percocet, "baggie", 1, packed, i == 0 ? "35_pack_baggie" : null);
                 if (packed[0] >= 1)
                     baggies++;
             }
             ctx.Check("pack.baggie", baggies == 3, $"{baggies}/3 dropped tablets packed into baggies");
 
-            yield return Drop(ctx, station, "jar", 5, packed, "36_pack_jar");
+            yield return Drop(ctx, station, Ids.Percocet, "jar", 5, packed, "36_pack_jar");
             ctx.Check("pack.jar", packed[0] == 5, $"{packed[0]}/5 dropped tablets packed into the jar");
         }
 
-        /// <summary>Starts the station's task with Percocet and the packaging, drops <paramref name="units"/> tablets
+        /// <summary>Starts the station's task with the product and the packaging, drops <paramref name="units"/> tablets
         /// (DROP) and counts how many the packaging under the nozzle packed.</summary>
-        private static IEnumerator Drop(HarnessContext ctx, PackagingStationMk2 station, string packaging, int units, int[] packed, string shot)
+        private static IEnumerator Drop(HarnessContext ctx, PackagingStationMk2 station, string productId, string packaging, int units, int[] packed, string shot)
         {
             packed[0] = 0;
             station.ProductSlot.ClearStoredInstance(false);
             station.PackagingSlot.ClearStoredInstance(false);
             station.OutputSlot.ClearStoredInstance(false);
-            station.ProductSlot.SetStoredItem(Registry.GetItem(Ids.Percocet).GetDefaultInstance(10), false);
+            station.ProductSlot.SetStoredItem(Registry.GetItem(productId).GetDefaultInstance(10), false);
             station.PackagingSlot.SetStoredItem(Registry.GetItem(packaging).GetDefaultInstance(2), false);
             yield return new WaitForSeconds(0.3f);
             try
