@@ -50,6 +50,7 @@ namespace DrugsPlus.Dev
             if (Wants("plantmodel")) yield return Step(ctx, "plantmodel", ChemProbe.Plants(ctx));
             if (Wants("views")) PackProbe.Views(ctx);
             if (Wants("pack")) yield return Step(ctx, "pack", PackProbe.Pack(ctx));
+            if (Wants("mixes")) yield return Step(ctx, "mixes", MixProbe.Mixes(ctx));
         }
 
         /// <summary>Runs a probe section; an exception ends only that section and is recorded.</summary>

@@ -181,6 +181,7 @@ Automated in-game tests run against the test copy **"Pirates 2"** (`Documents\Sc
 .\tools\Run-SelfTest.ps1 -Mod DrugsPlus -Stages 2           # saves the test copy in stage 1, verifies after reload in stage 2
 .\tools\Run-SelfTest.ps1 -Mod DrugsPlus -Suite mixing       # just the packaging and mixing checks (quick)
 .\tools\Run-SelfTest.ps1 -Mod DrugsPlus -Suite probe        # dumps of the game systems DrugsPlus builds on (probe-rack, probe-parts, ...)
+.\tools\Run-SelfTest.ps1 -Mod DrugsPlus -Suite probe-mixes  # every Percocet mix up to 4 ingredients with its price, as mixes.json (the mix chart's data)
 ```
 
 - The tests are in `src/DrugsPlus/Dev/` (`SelfTests.cs` runs them). They drive the stations the way a player does: slots filled, pods clicked, bench steps, lever pulls.
